@@ -106,6 +106,7 @@ def main() -> None:
     parser.add_argument("--polish-limit", type=int, default=20)
     parser.add_argument("--stress-per-profile", type=int, default=5)
     parser.add_argument("--only-world", action="store_true", help="Run only PRAIG/SMB & polish-scores and merge into results JSON")
+    parser.add_argument("--v4-inference", action="store_true", help="Enable v4 inference upgrades (constrained decoding on all; auto-restore + dombra-mode on Kazakh suites)")
     parser.add_argument("--session", default="homr-bench")
     parser.add_argument("--keep-colab", action="store_true")
     args = parser.parse_args()
@@ -129,6 +130,7 @@ def main() -> None:
         with zipfile.ZipFile(pack_zip, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.write(os.path.join(BENCH_DIR, "metrics.py"), "metrics.py")
             zf.write(os.path.join(REPO_ROOT, "omr_pipeline", "dombra_postprocess.py"), "dombra_postprocess.py")
+            zf.write(os.path.join(REPO_ROOT, "omr_pipeline", "scan_restorer.py"), "scan_restorer.py")
             zf.write(os.path.join(REPO_ROOT, "omr_training", "run_homr_custom.py"), "run_homr_custom.py")
 
             # Qosalqa Gold + 3 page PNGs
@@ -218,6 +220,7 @@ def main() -> None:
                     f"    '--polish-limit', '{args.polish_limit}',\n"
                     + ("    '--only-world',\n" if args.only_world else "")
                     + ("    '--skip-stock',\n" if args.skip_stock else "")
+                    + ("    '--v4-inference',\n" if args.v4_inference else "")
                     + "]\n"
                     "run_stream(cmd)\n"
                 )

@@ -36,11 +36,16 @@ def main() -> None:
     parser.add_argument("--grad-accum", type=int, default=2, help="Gradient accumulation steps")
     parser.add_argument("--replay-grandstaff", type=int, default=450, help="Leak-free classical GrandStaff replay samples")
     parser.add_argument("--ss-end-prob", type=float, default=0.78, help="Scheduled sampling end probability")
+    parser.add_argument("--noisy-student-dir", default=None, help="Directory of mined leak-free Noisy-Student real Kazakh staves")
+    parser.add_argument("--ns-oversample", type=int, default=2, help="Oversample multiplier for mined real Noisy-Student staves")
     parser.add_argument("--dynamic", action="store_true", help="Enable dynamic on-the-fly PDF-twin degradation + real book textures")
-    parser.add_argument("--version", default="v3", help="Model output version tag (e.g. v2, v3)")
+    parser.add_argument("--version", default="v4", help="Model output version tag (e.g. v2, v3, v4)")
     parser.add_argument("--session", default="homr-train", help="Colab session name")
     parser.add_argument("--seed", type=int, default=103)
     parser.add_argument("--reuse-pack", action="store_true", help="Reuse existing dombra_train_pack_<version>.zip if present")
+    parser.add_argument("--local-mps", action="store_true", help="Train locally on Apple Silicon Metal GPU (MPS) instead of Colab")
+    parser.add_argument("--local-venv", default=None, help="Path to local Python venv when using --local-mps")
+    parser.add_argument("--local-homr-root", default=None, help="Path to local liebharc/homr clone when using --local-mps")
     parser.add_argument("--timeout", type=int, default=5400, help="Colab exec timeout in seconds")
     parser.add_argument("--keep-colab", action="store_true", help="Keep Colab session alive after run")
     args = parser.parse_args()
@@ -65,7 +70,42 @@ def main() -> None:
         ]
         if args.dynamic:
             gen_cmd.append("--dynamic")
+        if args.noisy_student_dir:
+            gen_cmd.extend(["--noisy-student-dir", os.path.abspath(args.noisy_student_dir)])
         subprocess.run(gen_cmd, check=True)
+
+    if args.local_mps:
+        out_model_dir = os.path.join(MODELS_DIR, f"homr_dombra_{args.version}")
+        os.makedirs(out_model_dir, exist_ok=True)
+        local_py = os.path.join(args.local_venv, "bin", "python") if args.local_venv else sys.executable
+        homr_root = os.path.abspath(args.local_homr_root) if args.local_homr_root else os.path.join(TRAIN_DIR, "_homr_src")
+        if not os.path.isdir(os.path.join(homr_root, ".git")):
+            subprocess.run(["git", "clone", "--depth", "1", "https://github.com/liebharc/homr.git", homr_root], check=True)
+        if not os.path.isfile(os.path.join(pack_dir, "pack_manifest.json")):
+            os.makedirs(pack_dir, exist_ok=True)
+            with zipfile.ZipFile(pack_zip) as zf:
+                zf.extractall(pack_dir)
+        print(f"\n=== [2/2] Running v4 fine-tuning + ONNX export locally on Apple Silicon MPS -> {out_model_dir} ===", flush=True)
+        cmd = [
+            local_py, "-u", os.path.join(TRAIN_DIR, "colab_finetune_worker.py"),
+            "--homr-root", homr_root,
+            "--pack-dir", pack_dir,
+            "--out-dir", out_model_dir,
+            "--epochs", str(args.epochs),
+            "--lr", str(args.lr),
+            "--batch-size", str(args.batch_size),
+            "--grad-accum", str(args.grad_accum),
+            "--replay-grandstaff", str(args.replay_grandstaff),
+            "--ns-oversample", str(args.ns_oversample),
+            "--ss-end-prob", str(args.ss_end_prob),
+            "--mps-bf16",
+        ]
+        subprocess.run(cmd, check=True)
+        bundle_src = os.path.join(out_model_dir, "homr_dombra_bundle.zip")
+        bundle_dst = os.path.join(out_model_dir, f"homr_dombra_{args.version}_bundle.zip")
+        if os.path.isfile(bundle_src):
+            os.replace(bundle_src, bundle_dst)
+        return
 
     print(f"\n=== [2/4] Provisioning Colab T4 session '{args.session}' ===", flush=True)
     subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
@@ -117,6 +157,7 @@ def main() -> None:
             f"    '--batch-size', '{args.batch_size}',\n"
             f"    '--grad-accum', '{args.grad_accum}',\n"
             f"    '--replay-grandstaff', '{args.replay_grandstaff}',\n"
+            f"    '--ns-oversample', '{args.ns_oversample}',\n"
             f"    '--ss-end-prob', '{args.ss_end_prob}',\n"
             "]\n"
             "run_stream(cmd)\n"

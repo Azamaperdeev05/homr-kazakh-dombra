@@ -21,8 +21,9 @@ models/homr_dombra_v1/
 omr_training/build_pack_*/
 omr_training/*.zip
 
-# Private repo cache & local review renders
+# Private repo cache, mined real scans & local review renders
 omr_pipeline/repo_cache/
+omr_training/noisy_student_real/
 omr_review_app/data/
 omr_output/*
 !omr_output/qosalqa_homr/

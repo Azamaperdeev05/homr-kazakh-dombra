@@ -769,6 +769,7 @@ def build_training_pack(
     seed: int = 42,
     zip_path: str | None = None,
     dynamic_mode: bool = False,
+    noisy_student_dir: str | None = None,
 ) -> dict:
     rng = random.Random(seed)
     if os.path.exists(out_dir):
@@ -777,7 +778,9 @@ def build_training_pack(
     synth_png_dir = os.path.join(out_dir, "synthetic", "images")
     real_xml_dir = os.path.join(out_dir, "real_gold", "musicxml")
     real_png_dir = os.path.join(out_dir, "real_gold", "images")
-    for d in (synth_xml_dir, synth_png_dir, real_xml_dir, real_png_dir):
+    ns_xml_dir = os.path.join(out_dir, "noisy_student", "musicxml")
+    ns_png_dir = os.path.join(out_dir, "noisy_student", "images")
+    for d in (synth_xml_dir, synth_png_dir, real_xml_dir, real_png_dir, ns_xml_dir, ns_png_dir):
         os.makedirs(d, exist_ok=True)
 
     # Bundle authentic real Kazakh book paper/scanner textures when present
@@ -812,6 +815,29 @@ def build_training_pack(
                         "image": f"real_gold/images/{sid}.png",
                         "musicxml": f"real_gold/musicxml/{sid}.musicxml",
                     })
+
+    # 1b. Copy leak-free mined real Kazakh staves (Noisy-Student self-training) when provided
+    ns_records = []
+    if noisy_student_dir and os.path.isdir(noisy_student_dir):
+        ns_manifest = os.path.join(noisy_student_dir, "manifest.jsonl")
+        if os.path.isfile(ns_manifest):
+            with open(ns_manifest, "r", encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    rec = json.loads(line)
+                    src_i = os.path.join(noisy_student_dir, rec["imageRelPath"])
+                    src_x = os.path.join(noisy_student_dir, rec["musicxmlRelPath"])
+                    if os.path.isfile(src_i) and os.path.isfile(src_x):
+                        sid = rec["sampleId"]
+                        shutil.copy2(src_i, os.path.join(ns_png_dir, f"{sid}.png"))
+                        shutil.copy2(src_x, os.path.join(ns_xml_dir, f"{sid}.musicxml"))
+                        ns_records.append({
+                            "sampleId": sid,
+                            "source": "noisy_student_real",
+                            "image": f"noisy_student/images/{sid}.png",
+                            "musicxml": f"noisy_student/musicxml/{sid}.musicxml",
+                        })
 
     # 2. Generate synthetic Kazakh dombra MusicXMLs
     #    - 80% procedural tökpe + shertpe Kazakh dombra systems (incl. 4/4<->2/4 switches & dense 16th double-stops)
@@ -854,12 +880,13 @@ def build_training_pack(
 
     meta = {
         "seed": seed,
-        "generatorVersion": "v3_dynamic_pdf_twin" if dynamic_mode else "v2_pdf_twin",
+        "generatorVersion": "v4_noisy_student_dynamic_pdf_twin" if ns_records else ("v3_dynamic_pdf_twin" if dynamic_mode else "v2_pdf_twin"),
         "dynamicDegrade": dynamic_mode,
         "textures": tex_rel_paths,
         "realGoldCount": len(real_records),
+        "noisyStudentCount": len(ns_records),
         "syntheticCount": len(synth_records),
-        "samples": real_records + synth_records,
+        "samples": real_records + ns_records + synth_records,
     }
     with open(os.path.join(out_dir, "pack_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
@@ -882,6 +909,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--zip", dest="zip_path", default=os.path.join(REPO_ROOT, "omr_training", "dombra_train_pack.zip"))
     parser.add_argument("--dynamic", action="store_true", help="Keep clean overlay PNGs for on-the-fly GPU-epoch degradation")
+    parser.add_argument("--noisy-student-dir", default=None, help="Directory with mined leak-free Noisy-Student real Kazakh staves")
     args = parser.parse_args()
 
     meta = build_training_pack(
@@ -890,9 +918,10 @@ def main() -> None:
         seed=args.seed,
         zip_path=args.zip_path,
         dynamic_mode=args.dynamic,
+        noisy_student_dir=args.noisy_student_dir,
     )
     zsz = os.path.getsize(args.zip_path) // 1024 if args.zip_path and os.path.exists(args.zip_path) else 0
-    print(f"Built training pack ({meta['generatorVersion']}): real_gold={meta['realGoldCount']}, synthetic={meta['syntheticCount']}, textures={len(meta['textures'])} -> {args.zip_path} ({zsz} KB)")
+    print(f"Built training pack ({meta['generatorVersion']}): real_gold={meta['realGoldCount']}, noisy_student={meta['noisyStudentCount']}, synthetic={meta['syntheticCount']}, textures={len(meta['textures'])} -> {args.zip_path} ({zsz} KB)")
 
 
 if __name__ == "__main__":

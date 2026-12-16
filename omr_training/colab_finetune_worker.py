@@ -263,6 +263,24 @@ class KazakhPdfTwinDataLoader:
         except ValueError:
             return None
 
+        # Noisy-Student strong-student perturbation on real mined multi-book Kazakh scans
+        if not self.is_validation and "/noisy_student/" in sample_filepath:
+            rng_ns = random.Random(random.randint(0, 2**31 - 1))
+            if rng_ns.random() < 0.45:
+                gray_ns = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+                # Subtle realistic student noise: slight tilt, contrast/gamma shift, or mild blur
+                if rng_ns.random() < 0.65:
+                    h_ns, w_ns = gray_ns.shape[:2]
+                    M = cv2.getRotationMatrix2D((w_ns / 2.0, h_ns / 2.0), rng_ns.uniform(-1.1, 1.1), 1.0)
+                    gray_ns = cv2.warpAffine(gray_ns, M, (w_ns, h_ns), borderMode=cv2.BORDER_CONSTANT, borderValue=255)
+                if rng_ns.random() < 0.50:
+                    gray_ns = cv2.GaussianBlur(gray_ns, (3, 3), rng_ns.uniform(0.3, 0.85))
+                if rng_ns.random() < 0.50:
+                    alpha_ns = rng_ns.uniform(0.86, 1.14)
+                    beta_ns = rng_ns.uniform(-14.0, 14.0)
+                    gray_ns = np.clip(gray_ns.astype(np.float32) * alpha_ns + beta_ns, 0, 255).astype(np.uint8)
+                img = cv2.cvtColor(gray_ns, cv2.COLOR_GRAY2BGR)
+
         if self.is_validation:
             state = random.getstate()
             np_state = np.random.get_state()
@@ -340,6 +358,7 @@ def prepare_grandstaff_replay(max_samples: int, out_dir: str) -> list[str]:
 def prepare_token_index(
     pack_dir: str,
     real_oversample: int = 6,
+    ns_oversample: int = 2,
     val_ratio: float = 0.12,
     replay_grandstaff: int = 0,
     seed: int = 42,
@@ -369,6 +388,7 @@ def prepare_token_index(
             texture_paths.append(tp)
 
     real_entries = []
+    ns_entries = []
     synth_entries = []
     skipped = 0
 
@@ -400,18 +420,26 @@ def prepare_token_index(
             continue
 
         entry = f"{img_abs},{tok_abs}"
-        if item["source"] == "real_gold":
+        src_kind = item.get("source", "synthetic")
+        if src_kind == "real_gold":
             real_entries.append(entry)
+        elif src_kind == "noisy_student_real":
+            ns_entries.append(entry)
         else:
             synth_entries.append(entry)
 
     rng = random.Random(seed)
     rng.shuffle(real_entries)
+    rng.shuffle(ns_entries)
     rng.shuffle(synth_entries)
 
     n_real_val = max(2, int(round(len(real_entries) * 0.25))) if len(real_entries) >= 4 else 0
     real_val = real_entries[:n_real_val]
     real_train = real_entries[n_real_val:]
+
+    n_ns_val = min(40, max(4, int(round(len(ns_entries) * 0.10)))) if len(ns_entries) >= 12 else 0
+    ns_val = ns_entries[:n_ns_val]
+    ns_train = ns_entries[n_ns_val:]
 
     n_synth_val = max(4, min(250, int(round(len(synth_entries) * val_ratio)))) if len(synth_entries) >= 10 else 0
     synth_val = synth_entries[:n_synth_val]
@@ -419,18 +447,25 @@ def prepare_token_index(
 
     replay_entries = prepare_grandstaff_replay(replay_grandstaff, os.path.join(pack_dir, "grandstaff_replay"))
 
-    train_list = synth_train + (real_train * max(1, real_oversample)) + replay_entries
-    val_list = real_val + synth_val
+    train_list = (
+        synth_train
+        + (real_train * max(1, real_oversample))
+        + (ns_train * max(1, ns_oversample))
+        + replay_entries
+    )
+    real_val_all = real_val + ns_val
+    val_list = real_val_all + synth_val
     rng.shuffle(train_list)
 
     dynamic_degrade = bool(manifest.get("dynamicDegrade", False))
     print(
-        f"[data] Converted: real={len(real_entries)} (train={len(real_train)}x{real_oversample}, val={len(real_val)}), "
+        f"[data] Converted: real_gold={len(real_entries)} (train={len(real_train)}x{real_oversample}, val={len(real_val)}), "
+        f"noisy_student={len(ns_entries)} (train={len(ns_train)}x{ns_oversample}, val={len(ns_val)}), "
         f"synth={len(synth_entries)} (train={len(synth_train)}, val={len(synth_val)}), "
         f"replay_grandstaff={len(replay_entries)}, textures={len(texture_paths)}, dynamic={dynamic_degrade}, skipped={skipped}",
         flush=True,
     )
-    return train_list, val_list, real_val, dynamic_degrade, texture_paths, len(replay_entries)
+    return train_list, val_list, real_val_all, dynamic_degrade, texture_paths, len(replay_entries), len(ns_entries)
 
 
 def average_top_checkpoints(run_dir: str, top_k: int = 3) -> tuple[dict[str, torch.Tensor] | None, list[str]]:
@@ -549,9 +584,11 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=12)
     parser.add_argument("--grad-accum", type=int, default=2)
     parser.add_argument("--real-oversample", type=int, default=6)
+    parser.add_argument("--ns-oversample", type=int, default=2, help="Oversample multiplier for mined real Noisy-Student staves")
     parser.add_argument("--replay-grandstaff", type=int, default=450, help="Leak-free classical GrandStaff replay count")
     parser.add_argument("--ss-end-prob", type=float, default=0.78, help="Scheduled sampling final teacher-forcing prob")
     parser.add_argument("--no-model-soup", action="store_true")
+    parser.add_argument("--mps-bf16", action="store_true", help="Enable bfloat16 mixed precision on Apple Silicon MPS")
     parser.add_argument("--freeze-backbone", action="store_true")
     parser.add_argument("--skip-onnx", action="store_true")
     args = parser.parse_args()
@@ -571,9 +608,10 @@ def main() -> None:
     from training.transformer.distribute import Distribute
     from training.transformer.metrics import HomrTrainer
 
-    train_list, val_list, real_val, dynamic_degrade, texture_paths, n_replay = prepare_token_index(
+    train_list, val_list, real_val, dynamic_degrade, texture_paths, n_replay, n_ns = prepare_token_index(
         args.pack_dir,
         real_oversample=args.real_oversample,
+        ns_oversample=args.ns_oversample,
         replay_grandstaff=args.replay_grandstaff,
     )
     if not train_list or not val_list:
@@ -610,17 +648,25 @@ def main() -> None:
         else None
     )
 
-    print("[model] Loading pretrained pytorch_model_617 onto GPU...", flush=True)
+    use_cuda = torch.cuda.is_available()
+    use_mps = (not use_cuda) and hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
+    print(f"[model] Loading pretrained pytorch_model_617 onto {'CUDA' if use_cuda else ('Apple MPS' if use_mps else 'CPU')}...", flush=True)
     model = load_model(config)
+    if use_mps:
+        mps_dev = torch.device("mps")
+        model.to(mps_dev)
+        if hasattr(model, "decoder") and hasattr(model.decoder, "device"):
+            model.decoder.device = mps_dev
     if args.freeze_backbone and hasattr(model, "freeze_backbone"):
         print("[model] Freezing encoder ConvNeXt backbone", flush=True)
         model.freeze_backbone()
 
-    use_bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8
-    use_fp16 = torch.cuda.is_available() and not use_bf16
-    optim_name = "adamw_torch_fused" if torch.cuda.is_available() else "adamw_torch"
+    use_bf16 = (use_cuda and torch.cuda.get_device_capability(0)[0] >= 8) or (use_mps and args.mps_bf16)
+    use_fp16 = use_cuda and not use_bf16
+    optim_name = "adamw_torch_fused" if use_cuda else "adamw_torch"
+    dev_label = torch.cuda.get_device_name(0) if use_cuda else ("Apple Silicon MPS" if use_mps else "cpu")
     print(
-        f"[gpu] device={torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu'} | "
+        f"[gpu] device={dev_label} | "
         f"fp16={use_fp16} | bf16={use_bf16} | bs={args.batch_size}x{args.grad_accum} | optim={optim_name}",
         flush=True,
     )
@@ -648,9 +694,9 @@ def main() -> None:
         label_names=label_names,
         fp16=use_fp16,
         bf16=use_bf16,
-        dataloader_pin_memory=True,
-        dataloader_num_workers=2,
-        dataloader_persistent_workers=True,
+        dataloader_pin_memory=use_cuda,
+        dataloader_num_workers=2 if use_cuda else 0,
+        dataloader_persistent_workers=use_cuda,
         remove_unused_columns=False,
     )
 
@@ -665,25 +711,36 @@ def main() -> None:
         distribute=distribute,
     )
 
+    def _eval_on(ds):
+        """Swap trainer.eval_dataset safely because HomrTrainer ignores evaluate(eval_dataset=...)."""
+        if ds is None or len(ds) == 0:
+            return None
+        prev = trainer.eval_dataset
+        trainer.eval_dataset = ds
+        try:
+            return trainer.evaluate()
+        finally:
+            trainer.eval_dataset = prev
+
     print("\n=== STEP 1: BASELINE EVALUATION (pretrained pytorch_model_617 BEFORE fine-tuning) ===", flush=True)
-    base_metrics = trainer.evaluate(eval_dataset=val_ds)
+    base_metrics = _eval_on(val_ds)
     print("Baseline val metrics:", json.dumps(base_metrics, indent=2), flush=True)
-    base_real = trainer.evaluate(eval_dataset=real_val_ds) if real_val_ds else None
+    base_real = _eval_on(real_val_ds)
     if base_real:
-        print("Baseline REAL-GOLD val metrics:", json.dumps(base_real, indent=2), flush=True)
+        print("Baseline REAL Kazakh val metrics:", json.dumps(base_real, indent=2), flush=True)
 
     print(
-        f"\n=== STEP 2: FINE-TUNING v3 TURBO ({len(train_ds)} train, {len(val_ds)} val, {args.epochs} epochs) ===",
+        f"\n=== STEP 2: FINE-TUNING v4 ({len(train_ds)} train, {len(val_ds)} val, real_val={len(real_val_ds) if real_val_ds else 0}, {args.epochs} epochs) ===",
         flush=True,
     )
     train_result = trainer.train()
 
     print("\n=== STEP 3: POST-FINETUNE EVALUATION (Best Single Checkpoint) ===", flush=True)
-    post_metrics = trainer.evaluate(eval_dataset=val_ds)
+    post_metrics = _eval_on(val_ds)
     print("Best-single val metrics:", json.dumps(post_metrics, indent=2), flush=True)
-    post_real = trainer.evaluate(eval_dataset=real_val_ds) if real_val_ds else None
+    post_real = _eval_on(real_val_ds)
     if post_real:
-        print("Best-single REAL-GOLD val metrics:", json.dumps(post_real, indent=2), flush=True)
+        print("Best-single REAL Kazakh val metrics:", json.dumps(post_real, indent=2), flush=True)
 
     best_single_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     chosen_variant = "best_single"
@@ -696,11 +753,11 @@ def main() -> None:
         if soup_state:
             model.load_state_dict(soup_state, strict=True)
             print("\n=== STEP 3b: MODEL SOUP EVALUATION (Top-3 Checkpoint Average) ===", flush=True)
-            soup_metrics = trainer.evaluate(eval_dataset=val_ds)
+            soup_metrics = _eval_on(val_ds)
             print("Model-Soup val metrics:", json.dumps(soup_metrics, indent=2), flush=True)
-            soup_real = trainer.evaluate(eval_dataset=real_val_ds) if real_val_ds else None
+            soup_real = _eval_on(real_val_ds)
             if soup_real:
-                print("Model-Soup REAL-GOLD val metrics:", json.dumps(soup_real, indent=2), flush=True)
+                print("Model-Soup REAL Kazakh val metrics:", json.dumps(soup_real, indent=2), flush=True)
 
             # Pick Model Soup if it ties or beats best_single on real_val (or combined val_loss)
             s_real_acc = soup_real["eval_accuracy"] if soup_real else soup_metrics["eval_accuracy"]
@@ -718,7 +775,7 @@ def main() -> None:
     final_real = soup_real if chosen_variant == "model_soup_top3" else post_real
 
     ft_pth = os.path.join(args.out_dir, "homr_dombra_finetuned.pth")
-    torch.save(model.state_dict(), ft_pth)
+    torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, ft_pth)
     print(f"[save] Saved final ({chosen_variant}) PyTorch checkpoint -> {ft_pth}", flush=True)
 
     onnx_files = []
@@ -731,11 +788,13 @@ def main() -> None:
             print(f"[onnx] WARNING: ONNX export error: {e}", flush=True)
 
     summary = {
-        "version": "v3_turbo",
+        "version": "v4_noisy_student_turbo" if n_ns > 0 else "v3_turbo",
+        "device": dev_label,
         "chosenVariant": chosen_variant,
         "soupCheckpoints": soup_ckpts,
         "dynamicDegrade": dynamic_degrade,
         "texturesCount": len(texture_paths),
+        "noisyStudentRealSamples": n_ns,
         "replayGrandStaff": n_replay,
         "scheduledSamplingEndProb": args.ss_end_prob,
         "trainSamples": len(train_ds),
@@ -761,11 +820,13 @@ def main() -> None:
     with open(metrics_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
 
-    bundle_zip = "/content/homr_dombra_bundle.zip"
+    bundle_zip = os.path.join(args.out_dir, "homr_dombra_bundle.zip")
     with zipfile.ZipFile(bundle_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(metrics_path, "metrics.json")
         for fp in onnx_files:
             zf.write(fp, os.path.basename(fp))
+    if os.path.isdir("/content") and os.path.abspath(bundle_zip) != "/content/homr_dombra_bundle.zip":
+        shutil.copy2(bundle_zip, "/content/homr_dombra_bundle.zip")
     print(f"\nBUNDLE READY: {bundle_zip} ({os.path.getsize(bundle_zip)//(1024*1024)} MB)", flush=True)
     distribute.destroy()
 

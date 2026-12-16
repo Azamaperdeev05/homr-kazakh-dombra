@@ -39,7 +39,9 @@ CATALOG_PATH = os.path.join(APP_DATA_DIR, "catalog.json")
 OUT_ROOT = os.path.join(REPO_ROOT, "omr_output")
 
 sys.path.insert(0, PIPELINE_DIR)
+from dombra_bowing import inject_bowing_into_musicxml  # noqa: E402
 from dombra_postprocess import postprocess_musicxml  # noqa: E402
+SCAN_RESTORER_PY = os.path.join(PIPELINE_DIR, "scan_restorer.py")
 
 CYR_LATIN = {
     "а": "a", "ә": "a", "б": "b", "в": "v", "г": "g", "ғ": "g", "д": "d", "е": "e", "ё": "e",
@@ -99,13 +101,19 @@ def render_pdf_pages(pdf_path: str, pages_dir: str) -> list[str]:
     return pages
 
 
-def run_homr_local(pages: list[str], work_dir: str, custom_weights: str | None = None) -> tuple[str, list[str]]:
+def run_homr_local(
+    pages: list[str],
+    work_dir: str,
+    custom_weights: str | None = None,
+    extra_custom_flags: list[str] | None = None,
+) -> tuple[str, list[str]]:
     if custom_weights:
-        print(f"[homr local] Running with custom weights '{custom_weights}' on {len(pages)} pages...", flush=True)
+        flags = extra_custom_flags or []
+        print(f"[homr local] Running with custom weights '{custom_weights}' ({' '.join(flags) or 'default'}) on {len(pages)} pages...", flush=True)
         cmd = [
             "uvx", "--python", "3.12", "--from", "homr[cpu]", "python",
             RUN_HOMR_CUSTOM, "--weights-dir", os.path.abspath(custom_weights),
-            "--write-staff-positions", *pages,
+            *flags, "--write-staff-positions", *pages,
         ]
     else:
         print(f"[homr local] Running stock homr on {len(pages)} pages...", flush=True)
@@ -122,6 +130,7 @@ def run_homr_colab(
     session_name: str,
     keep_colab: bool,
     custom_weights: str | None = None,
+    extra_custom_flags: list[str] | None = None,
 ) -> tuple[str, list[str]]:
     print(f"[homr colab] Provisioning T4 GPU session '{session_name}'...", flush=True)
     zip_in = os.path.join(work_dir, "pages_upload.zip")
@@ -140,6 +149,8 @@ def run_homr_colab(
             for fp in onnx_files:
                 zf.write(fp, os.path.basename(fp))
             zf.write(RUN_HOMR_CUSTOM, "run_homr_custom.py")
+            if os.path.isfile(SCAN_RESTORER_PY):
+                zf.write(SCAN_RESTORER_PY, "scan_restorer.py")
 
     subprocess.run(["colab", "new", "-s", session_name, "--gpu", "T4"], check=True)
     try:
@@ -149,6 +160,7 @@ def run_homr_colab(
             subprocess.run(["colab", "upload", "-s", session_name, weights_zip, "/content/custom_weights.zip"], check=True)
         remote_script = os.path.join(work_dir, "remote_homr.py")
         use_custom = bool(weights_zip)
+        flags_repr = repr(extra_custom_flags or [])
         with open(remote_script, "w", encoding="utf-8") as f:
             f.write(
                 "import glob, os, shutil, subprocess, zipfile\n"
@@ -163,9 +175,10 @@ def run_homr_colab(
                     "os.makedirs('/content/custom_weights', exist_ok=True)\n"
                     "with zipfile.ZipFile('/content/custom_weights.zip') as zf:\n"
                     "    zf.extractall('/content/custom_weights')\n"
+                    f"extra_flags = {flags_repr}\n"
                     "cmd = [uvx, '--python', '3.12', '--from', 'homr[cuda]', 'python', "
                     "'/content/custom_weights/run_homr_custom.py', '--weights-dir', '/content/custom_weights', "
-                    "'--write-staff-positions', *pages]\n"
+                    "*extra_flags, '--write-staff-positions', *pages]\n"
                     if use_custom
                     else "cmd = [uvx, '--python', '3.12', '--from', 'homr[cuda]', 'homr', '--write-staff-positions', *pages]\n"
                 )
@@ -300,6 +313,7 @@ def slice_render_and_package(
     crops_meta: list[dict],
     sys_ranges: list[list[int]],
     total_pages: int,
+    detect_bowing: bool = False,
 ) -> dict:
     piece_data_dir = os.path.join(APP_DATA_DIR, piece_id)
     mxml_dir = os.path.join(piece_data_dir, "mxml")
@@ -364,7 +378,17 @@ def slice_render_and_package(
                     attr.append(c_el)
             new_part.append(m_copy)
 
-        ET.ElementTree(new_root).write(os.path.join(mxml_dir, f"sys_{sid:02d}.musicxml"), encoding="utf-8", xml_declaration=True)
+        sys_mxml_path = os.path.join(mxml_dir, f"sys_{sid:02d}.musicxml")
+        ET.ElementTree(new_root).write(sys_mxml_path, encoding="utf-8", xml_declaration=True)
+        bowing_injected = 0
+        if detect_bowing:
+            orig_sys_png = os.path.join(piece_data_dir, "orig", f"sys_{sid:02d}.png")
+            if os.path.isfile(orig_sys_png):
+                try:
+                    bres = inject_bowing_into_musicxml(orig_sys_png, sys_mxml_path, sys_mxml_path)
+                    bowing_injected = int(bres.get("injectedIntoMusicXML", 0))
+                except Exception:
+                    bowing_injected = 0
         systems_json.append({
             "id": sid,
             "page": cm["page"],
@@ -372,6 +396,7 @@ def slice_render_and_package(
             "startMeasure": m1,
             "endMeasure": m2,
             "measures": ms,
+            "bowingCount": bowing_injected,
             "origImage": f"/data/{piece_id}/orig/sys_{sid:02d}.png",
             "omrSvg": f"/data/{piece_id}/svgs/sys_{sid:02d}.svg",
         })
@@ -472,11 +497,28 @@ def main() -> None:
     parser.add_argument("--title", default=None, help="Piece title (auto-detected from PDF if omitted)")
     parser.add_argument("--composer", default=None, help="Composer name (auto-detected from PDF if omitted)")
     parser.add_argument("--backend", choices=["local", "colab"], default="local", help="Where to run homr")
-    parser.add_argument("--custom-weights", default=None, help="Directory with custom fine-tuned homr ONNX weights (e.g. models/homr_dombra_v2)")
+    parser.add_argument("--custom-weights", default=None, help="Directory with custom fine-tuned homr ONNX weights (e.g. models/homr_dombra_v4)")
+    parser.add_argument("--v4", action="store_true", help="Enable full v4 pipeline: auto-restore + constrained decoding + dombra-mode + П/V bowing injection")
+    parser.add_argument("--auto-restore", action="store_true", help="Enable Stage-0 adaptive broken-staff-line restorer")
+    parser.add_argument("--constrained-decoding", action="store_true", help="Enable Stage-3 grammar-constrained decoding")
+    parser.add_argument("--dombra-mode", action="store_true", help="Enable Stage-3 Kazakh dombra treble-clef prior")
+    parser.add_argument("--tta", action="store_true", help="Enable Stage-3 Musical-Reward Best-of-2 TTA")
+    parser.add_argument("--detect-bowing", action="store_true", help="Enable Stage-4 Kazakh dombra П/V bowing detection & MusicXML injection")
     parser.add_argument("--colab-session", default="homr-gpu", help="Colab session name when --backend colab")
     parser.add_argument("--keep-colab", action="store_true", help="Do not stop Colab session after job")
     parser.add_argument("--skip-postprocess", action="store_true", help="Skip Kazakh Dombra Post-Processor")
     args = parser.parse_args()
+
+    extra_custom_flags: list[str] = []
+    if args.v4 or args.auto_restore:
+        extra_custom_flags.append("--auto-restore")
+    if args.v4 or args.constrained_decoding:
+        extra_custom_flags.append("--constrained-decoding")
+    if args.v4 or args.dombra_mode:
+        extra_custom_flags.append("--dombra-mode")
+    if args.tta:
+        extra_custom_flags.append("--tta")
+    use_bowing = bool(args.v4 or args.detect_bowing)
 
     pdf_path = os.path.abspath(args.pdf)
     if not os.path.isfile(pdf_path):
@@ -498,11 +540,17 @@ def main() -> None:
         custom_tag = f" [{os.path.basename(os.path.abspath(args.custom_weights))}]" if args.custom_weights else ""
         if args.backend == "colab":
             raw_mxml, staff_txts = run_homr_colab(
-                pages, tmp, args.colab_session, args.keep_colab, custom_weights=args.custom_weights
+                pages, tmp, args.colab_session, args.keep_colab,
+                custom_weights=args.custom_weights,
+                extra_custom_flags=extra_custom_flags,
             )
             model_label = f"homr{custom_tag} (CUDA) + Домбыра Post-Processor"
         else:
-            raw_mxml, staff_txts = run_homr_local(pages, tmp, custom_weights=args.custom_weights)
+            raw_mxml, staff_txts = run_homr_local(
+                pages, tmp,
+                custom_weights=args.custom_weights,
+                extra_custom_flags=extra_custom_flags,
+            )
             model_label = f"homr{custom_tag} (CPU) + Домбыра Post-Processor"
 
         raw_dst = os.path.join(out_dir, f"{piece_id}_homr_raw.musicxml")
@@ -537,6 +585,7 @@ def main() -> None:
             crops_meta=crops_meta,
             sys_ranges=sys_ranges,
             total_pages=len(pages),
+            detect_bowing=use_bowing,
         )
 
     print(

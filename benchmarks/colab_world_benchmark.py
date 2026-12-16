@@ -43,10 +43,12 @@ def _run_homr_batch(
     run_custom_script: str,
     homr_python: str,
     merge_pages: bool = False,
+    custom_flags: list[str] | None = None,
 ) -> dict[str, str]:
     """Run homr (stock or custom ONNX) on a list of images using CUDA T4 GPU."""
     os.makedirs(out_dir, exist_ok=True)
     results: dict[str, str] = {}
+    cflags = custom_flags or []
 
     if merge_pages:
         work_imgs = []
@@ -55,10 +57,13 @@ def _run_homr_batch(
             shutil.copy2(src, dst)
             work_imgs.append(dst)
         if weights_dir:
-            cmd = [homr_python, run_custom_script, "--weights-dir", weights_dir, "--no-title", *work_imgs]
+            cmd = [homr_python, run_custom_script, "--weights-dir", weights_dir, *cflags, "--no-title", *work_imgs]
         else:
             cmd = [homr_python, "-m", "homr.main", "--no-title", *work_imgs]
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        for line in proc.stdout.splitlines():
+            if "[homr-custom]" in line:
+                print(line, flush=True)
         merged_xml = os.path.splitext(work_imgs[0])[0] + ".musicxml"
         if proc.returncode == 0 and os.path.isfile(merged_xml):
             results["__merged__"] = merged_xml
@@ -74,10 +79,13 @@ def _run_homr_batch(
         src_by_dst[dst] = src
 
     if weights_dir:
-        cmd = [homr_python, run_custom_script, "--weights-dir", weights_dir, "--no-title", out_dir]
+        cmd = [homr_python, run_custom_script, "--weights-dir", weights_dir, *cflags, "--no-title", out_dir]
     else:
         cmd = [homr_python, "-m", "homr.main", "--no-title", out_dir]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    for line in proc.stdout.splitlines():
+        if "[homr-custom]" in line:
+            print(line, flush=True)
     if proc.returncode != 0:
         print(f"[warn] dir homr exited rc={proc.returncode}: {proc.stderr[-500:]}", flush=True)
 
@@ -104,6 +112,7 @@ def benchmark_hf_kern_dataset(
     ignore_dynamic: bool = False,
     skip_stock: bool = False,
     model_key: str = "homr_dombra_v2",
+    custom_flags: list[str] | None = None,
 ) -> dict:
     """Evaluate stock homr vs custom homr model on a HuggingFace **kern dataset (SMB / polish-scores)."""
     from validation.ned_score import ScoreConfig, score_sample
@@ -119,7 +128,10 @@ def benchmark_hf_kern_dataset(
         t_stock = round(time.time() - t0, 1)
 
     t1 = time.time()
-    v2_xmls = _run_homr_batch(imgs, os.path.join(work_root, f"{name}_{model_key}"), weights_dir, run_custom_script, homr_python)
+    v2_xmls = _run_homr_batch(
+        imgs, os.path.join(work_root, f"{name}_{model_key}"), weights_dir, run_custom_script, homr_python,
+        custom_flags=custom_flags,
+    )
     t_v2 = round(time.time() - t1, 1)
 
     cfg_native = ScoreConfig(
@@ -205,8 +217,11 @@ def main() -> None:
     parser.add_argument("--smb-limit", type=int, default=20)
     parser.add_argument("--polish-limit", type=int, default=20)
     parser.add_argument("--only-world", action="store_true", help="Run only PRAIG/SMB and polish-scores")
+    parser.add_argument("--v4-inference", action="store_true", help="Use v4 inference flags (constrained decoding on all; auto-restore + dombra-mode on Kazakh suites)")
     args = parser.parse_args()
     mk = args.model_key
+    world_flags = ["--constrained-decoding"] if args.v4_inference else []
+    kazakh_flags = ["--auto-restore", "--constrained-decoding", "--dombra-mode"] if args.v4_inference else []
 
     os.chdir(args.homr_root)
     if args.homr_root not in sys.path:
@@ -245,7 +260,7 @@ def main() -> None:
             smb_samples.append((str(i), kern, img_p))
         report["benchmarks"]["PRAIG_SMB"] = benchmark_hf_kern_dataset(
             "PRAIG_SMB", smb_samples, work_root, args.weights_dir, run_custom_script, homr_python,
-            skip_stock=args.skip_stock, model_key=mk,
+            skip_stock=args.skip_stock, model_key=mk, custom_flags=world_flags,
         )
     except Exception as e:
         print(f"[error] PRAIG/SMB failed: {e}", flush=True)
@@ -289,6 +304,7 @@ def main() -> None:
             ignore_dynamic=True,
             skip_stock=args.skip_stock,
             model_key=mk,
+            custom_flags=world_flags,
         )
     except Exception as e:
         print(f"[error] polish-scores failed: {e}", flush=True)
@@ -314,7 +330,8 @@ def main() -> None:
                 q_pages, os.path.join(work_root, "qosalqa_stock"), None, run_custom_script, homr_python, merge_pages=True
             ).get("__merged__")
         q_v2 = _run_homr_batch(
-            q_pages, os.path.join(work_root, f"qosalqa_{mk}"), args.weights_dir, run_custom_script, homr_python, merge_pages=True
+            q_pages, os.path.join(work_root, f"qosalqa_{mk}"), args.weights_dir, run_custom_script, homr_python,
+            merge_pages=True, custom_flags=kazakh_flags,
         ).get("__merged__")
 
         q_report = {}
@@ -358,7 +375,8 @@ def main() -> None:
                 pgs, os.path.join(work_root, f"{slug}_stock"), None, run_custom_script, homr_python, merge_pages=True
             ).get("__merged__")
         v2_xml = _run_homr_batch(
-            pgs, os.path.join(work_root, f"{slug}_{mk}"), args.weights_dir, run_custom_script, homr_python, merge_pages=True
+            pgs, os.path.join(work_root, f"{slug}_{mk}"), args.weights_dir, run_custom_script, homr_python,
+            merge_pages=True, custom_flags=kazakh_flags,
         ).get("__merged__")
         entry = {}
         if st_xml:
@@ -388,7 +406,8 @@ def main() -> None:
                 stress_imgs, os.path.join(work_root, "stress_stock"), None, run_custom_script, homr_python
             )
         v2_map = _run_homr_batch(
-            stress_imgs, os.path.join(work_root, f"stress_{mk}"), args.weights_dir, run_custom_script, homr_python
+            stress_imgs, os.path.join(work_root, f"stress_{mk}"), args.weights_dir, run_custom_script, homr_python,
+            custom_flags=kazakh_flags,
         )
 
         def _eval_stress(xml_map: dict[str, str], apply_pp: bool = False) -> dict:
