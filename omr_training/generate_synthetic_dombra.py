@@ -406,7 +406,7 @@ def _build_motif_measure(rng: random.Random, mnum: int, beats: int, btype: int, 
                 m.append(n)
 
     else:  # 4/4
-        style = rng.choice(["ga_quarters", "trip_three_q", "aday_gallop", "aday_high_dotted"])
+        style = rng.choice(["ga_quarters", "trip_three_q", "aday_gallop", "aday_high_dotted", "dense_16th_double_stops"])
         if style == "ga_quarters":
             for _ in range(4):
                 m.append(_make_note(_scale_pitch(33, fifths), 12, "quarter", 1, "up"))
@@ -437,6 +437,25 @@ def _build_motif_measure(rng: random.Random, mnum: int, beats: int, btype: int, 
                 for n in _make_chord([_scale_pitch(29, fifths), _scale_pitch(hi + rng.choice([-1, 0, 1]), fifths)], 9, "eighth", 1, "down",
                                      dot=True, beams=[(1, "end")]):
                     m.append(n)
+        elif style == "dense_16th_double_stops":
+            # Dense Soviet thick-press stress motif: 16th-16th-8th + 8th-8th high double stops (x2)
+            base_low = rng.choice([29, 32, 33])
+            for _half in range(2):
+                hi = rng.randint(36, 42)
+                for n in _make_chord([_scale_pitch(base_low, fifths), _scale_pitch(hi, fifths)], 3, "16th", 1, "up",
+                                     beams=[(1, "begin"), (2, "begin")]):
+                    m.append(n)
+                for n in _make_chord([_scale_pitch(base_low, fifths), _scale_pitch(hi + 1, fifths)], 3, "16th", 1, "up",
+                                     beams=[(1, "continue"), (2, "end")]):
+                    m.append(n)
+                for n in _make_chord([_scale_pitch(base_low, fifths), _scale_pitch(hi, fifths)], 6, "eighth", 1, "up",
+                                     beams=[(1, "end")]):
+                    m.append(n)
+                for i in range(2):
+                    b = "begin" if i == 0 else "end"
+                    for n in _make_chord([_scale_pitch(base_low, fifths), _scale_pitch(hi + rng.choice([-1, 0, 1]), fifths)], 6, "eighth", 1, "up",
+                                         beams=[(1, b)]):
+                        m.append(n)
         else:
             for _half in range(2):
                 top = rng.choice([34, 35, 36])
@@ -459,12 +478,27 @@ def generate_synthetic_system_xml(rng: random.Random) -> ET.Element:
     fifths = rng.choice([-2, -1, -1, 0, 1, 1, 1, 2])
     n_bars = rng.choice([3, 4, 4, 5])
     meter_pool = [(5, 8), (3, 8), (4, 8), (2, 4), (3, 4), (4, 4), (5, 4), (7, 8)]
-    cur_meter = rng.choice([(5, 8), (3, 8), (4, 8), (2, 4), (3, 4), (4, 4)])
-    show_initial_ts = rng.random() < 0.72
+
+    # 20% explicit Aday-style 4/4 -> 2/4 -> 4/4 mid-system meter switch pattern
+    aday_switch_mode = n_bars >= 3 and rng.random() < 0.20
+    if aday_switch_mode:
+        cur_meter = (4, 4)
+        switch_bar = rng.randint(2, n_bars - 1)
+    else:
+        cur_meter = rng.choice([(5, 8), (3, 8), (4, 8), (2, 4), (3, 4), (4, 4)])
+        switch_bar = -1
+    show_initial_ts = rng.random() < 0.78
 
     for idx in range(1, n_bars + 1):
         meter_changed = False
-        if idx > 1 and rng.random() < 0.30:
+        if aday_switch_mode:
+            if idx == switch_bar:
+                cur_meter = (2, 4)
+                meter_changed = True
+            elif idx == switch_bar + 1:
+                cur_meter = (4, 4)
+                meter_changed = True
+        elif idx > 1 and rng.random() < 0.30:
             new_m = rng.choice(meter_pool)
             if new_m != cur_meter:
                 cur_meter = new_m
@@ -729,7 +763,13 @@ for item in spec:
     os.remove(spec_path)
 
 
-def build_training_pack(out_dir: str, num_synthetic: int = 1200, seed: int = 42, zip_path: str | None = None) -> dict:
+def build_training_pack(
+    out_dir: str,
+    num_synthetic: int = 1200,
+    seed: int = 42,
+    zip_path: str | None = None,
+    dynamic_mode: bool = False,
+) -> dict:
     rng = random.Random(seed)
     if os.path.exists(out_dir):
         shutil.rmtree(out_dir)
@@ -740,7 +780,18 @@ def build_training_pack(out_dir: str, num_synthetic: int = 1200, seed: int = 42,
     for d in (synth_xml_dir, synth_png_dir, real_xml_dir, real_png_dir):
         os.makedirs(d, exist_ok=True)
 
-    # 1. Copy all verified real gold samples from dombra_dataset/ (and all 22 verified v3 Qosalqa staves if present!)
+    # Bundle authentic real Kazakh book paper/scanner textures when present
+    tex_src_dir = os.path.join(REPO_ROOT, "omr_training", "real_book_textures")
+    tex_rel_paths: list[str] = []
+    if os.path.isdir(tex_src_dir):
+        tex_dst_dir = os.path.join(out_dir, "textures")
+        os.makedirs(tex_dst_dir, exist_ok=True)
+        for tp in sorted(glob.glob(os.path.join(tex_src_dir, "*.png"))):
+            dst_tp = os.path.join(tex_dst_dir, os.path.basename(tp))
+            shutil.copy2(tp, dst_tp)
+            tex_rel_paths.append(f"textures/{os.path.basename(tp)}")
+
+    # 1. Copy all verified real gold samples from dombra_dataset/
     real_records = []
     manifest = os.path.join(GOLD_DATASET_DIR, "manifest.jsonl")
     if os.path.isfile(manifest):
@@ -763,8 +814,8 @@ def build_training_pack(out_dir: str, num_synthetic: int = 1200, seed: int = 42,
                     })
 
     # 2. Generate synthetic Kazakh dombra MusicXMLs
-    #    - 80% procedural tökpe + shertpe Kazakh dombra systems
-    #    - 20% re-rendered copies of real verified gold MusicXMLs with fresh fonts & PDF-twin scan degradations!
+    #    - 80% procedural tökpe + shertpe Kazakh dombra systems (incl. 4/4<->2/4 switches & dense 16th double-stops)
+    #    - 20% re-rendered copies of real verified gold MusicXMLs with fresh fonts & dynamic PDF-twin scans
     synth_xmls = []
     real_xml_pool = sorted(glob.glob(os.path.join(real_xml_dir, "*.musicxml")))
     for i in range(1, num_synthetic + 1):
@@ -776,16 +827,20 @@ def build_training_pack(out_dir: str, num_synthetic: int = 1200, seed: int = 42,
             ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
         synth_xmls.append(p)
 
-    # 3. Render all synthetic MusicXMLs -> PNGs via Verovio, then apply PDF-twin Kazakh book degradation
+    # 3. Render all synthetic MusicXMLs -> PNGs via Verovio
     if synth_xmls:
         render_xml_batch_to_pngs(synth_xmls, synth_png_dir, seed=seed)
         for idx, p in enumerate(synth_xmls, 1):
             png_p = os.path.join(synth_png_dir, os.path.basename(p).replace(".musicxml", ".png"))
             with Image.open(png_p) as im:
-                degraded = degrade_like_kazakh_pdf(im, rng)
-            degraded.save(png_p, optimize=True)
-            if idx % 300 == 0 or idx == len(synth_xmls):
-                print(f"Degraded {idx}/{len(synth_xmls)} PDF-twin synthetic PNGs", flush=True)
+                if dynamic_mode:
+                    out_im = _draw_dombra_overlays(im.convert("L"), rng)
+                else:
+                    out_im = degrade_like_kazakh_pdf(im, rng)
+            out_im.save(png_p, optimize=True)
+            if idx % 500 == 0 or idx == len(synth_xmls):
+                mode_lbl = "Overlay-prepped clean" if dynamic_mode else "Degraded"
+                print(f"{mode_lbl} {idx}/{len(synth_xmls)} synthetic PNGs", flush=True)
 
     synth_records = [
         {
@@ -799,7 +854,9 @@ def build_training_pack(out_dir: str, num_synthetic: int = 1200, seed: int = 42,
 
     meta = {
         "seed": seed,
-        "generatorVersion": "v2_pdf_twin",
+        "generatorVersion": "v3_dynamic_pdf_twin" if dynamic_mode else "v2_pdf_twin",
+        "dynamicDegrade": dynamic_mode,
+        "textures": tex_rel_paths,
         "realGoldCount": len(real_records),
         "syntheticCount": len(synth_records),
         "samples": real_records + synth_records,
@@ -824,11 +881,18 @@ def main() -> None:
     parser.add_argument("--num-synthetic", type=int, default=1200)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--zip", dest="zip_path", default=os.path.join(REPO_ROOT, "omr_training", "dombra_train_pack.zip"))
+    parser.add_argument("--dynamic", action="store_true", help="Keep clean overlay PNGs for on-the-fly GPU-epoch degradation")
     args = parser.parse_args()
 
-    meta = build_training_pack(args.out_dir, num_synthetic=args.num_synthetic, seed=args.seed, zip_path=args.zip_path)
+    meta = build_training_pack(
+        args.out_dir,
+        num_synthetic=args.num_synthetic,
+        seed=args.seed,
+        zip_path=args.zip_path,
+        dynamic_mode=args.dynamic,
+    )
     zsz = os.path.getsize(args.zip_path) // 1024 if args.zip_path and os.path.exists(args.zip_path) else 0
-    print(f"Built PDF-twin training pack: real_gold={meta['realGoldCount']}, synthetic={meta['syntheticCount']} -> {args.zip_path} ({zsz} KB)")
+    print(f"Built training pack ({meta['generatorVersion']}): real_gold={meta['realGoldCount']}, synthetic={meta['syntheticCount']}, textures={len(meta['textures'])} -> {args.zip_path} ({zsz} KB)")
 
 
 if __name__ == "__main__":

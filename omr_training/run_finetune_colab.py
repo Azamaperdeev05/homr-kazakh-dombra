@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """
-One-command local orchestrator for Stage 3:
-  1. Generates Kazakh Dombra synthetic + real gold training pack locally (`generate_synthetic_dombra.py`).
+One-command local orchestrator for Kazakh Dombra `homr` Fine-Tuning (v3 Turbo):
+  1. Generates Kazakh Dombra synthetic + real gold training pack locally
+     (`generate_synthetic_dombra.py`, supporting `--dynamic` on-the-fly degradation + real book textures).
   2. Provisions Colab Tesla T4 GPU session (`homr-train`).
   3. Installs `liebharc/homr` training environment on Colab, downloads `pytorch_model_617`,
-     runs Before/After evaluation + fine-tuning + ONNX FP16 export (`colab_finetune_worker.py`).
+     streams leak-free `PRAIG/grandstaff` classical replay buffer, runs Before/After eval +
+     T4 FP16 Turbo fine-tuning + Scheduled Sampling + Top-3 Model Soup + verified ONNX FP16 export.
   4. Downloads fine-tuned ONNX model bundle + `metrics.json` into `models/homr_dombra_<version>/`.
   5. ALWAYS terminates Colab T4 session (`colab stop`, Zero Idle Burn).
 
 Usage:
-  python3 omr_training/run_finetune_colab.py --synthetic 200 --epochs 5 --version v1
+  python3 omr_training/run_finetune_colab.py --synthetic 3000 --epochs 6 --batch-size 12 --dynamic --replay-grandstaff 450 --version v3
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import subprocess
 import sys
@@ -28,31 +29,43 @@ MODELS_DIR = os.path.join(REPO_ROOT, "models")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fine-tune homr (pytorch_model_617) for Kazakh Dombra on Colab T4")
-    parser.add_argument("--synthetic", type=int, default=160, help="Number of synthetic Kazakh dombra staves")
-    parser.add_argument("--epochs", type=int, default=4, help="Fine-tuning epochs")
-    parser.add_argument("--lr", type=float, default=2e-5, help="Learning rate")
-    parser.add_argument("--batch-size", type=int, default=8, help="Per-device batch size on T4")
-    parser.add_argument("--version", default="v1", help="Model output version tag (e.g. v1, v2)")
+    parser.add_argument("--synthetic", type=int, default=3000, help="Number of synthetic Kazakh dombra staves")
+    parser.add_argument("--epochs", type=int, default=6, help="Fine-tuning epochs")
+    parser.add_argument("--lr", type=float, default=1.5e-5, help="Learning rate")
+    parser.add_argument("--batch-size", type=int, default=12, help="Per-device batch size on T4")
+    parser.add_argument("--grad-accum", type=int, default=2, help="Gradient accumulation steps")
+    parser.add_argument("--replay-grandstaff", type=int, default=450, help="Leak-free classical GrandStaff replay samples")
+    parser.add_argument("--ss-end-prob", type=float, default=0.78, help="Scheduled sampling end probability")
+    parser.add_argument("--dynamic", action="store_true", help="Enable dynamic on-the-fly PDF-twin degradation + real book textures")
+    parser.add_argument("--version", default="v3", help="Model output version tag (e.g. v2, v3)")
     parser.add_argument("--session", default="homr-train", help="Colab session name")
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seed", type=int, default=103)
+    parser.add_argument("--reuse-pack", action="store_true", help="Reuse existing dombra_train_pack_<version>.zip if present")
+    parser.add_argument("--timeout", type=int, default=5400, help="Colab exec timeout in seconds")
     parser.add_argument("--keep-colab", action="store_true", help="Keep Colab session alive after run")
     args = parser.parse_args()
 
     pack_dir = os.path.join(TRAIN_DIR, f"build_pack_{args.version}")
     pack_zip = os.path.join(TRAIN_DIR, f"dombra_train_pack_{args.version}.zip")
 
-    print(f"=== [1/4] Generating Kazakh Dombra dataset ({args.synthetic} synthetic + real gold) ===", flush=True)
-    subprocess.run(
-        [
+    if args.reuse_pack and os.path.isfile(pack_zip):
+        print(f"=== [1/4] Reusing existing training pack: {pack_zip} ({os.path.getsize(pack_zip)//1024} KB) ===", flush=True)
+    else:
+        print(
+            f"=== [1/4] Generating Kazakh Dombra dataset ({args.synthetic} synthetic + real gold, dynamic={args.dynamic}) ===",
+            flush=True,
+        )
+        gen_cmd = [
             sys.executable,
             os.path.join(TRAIN_DIR, "generate_synthetic_dombra.py"),
             "--out-dir", pack_dir,
             "--num-synthetic", str(args.synthetic),
             "--seed", str(args.seed),
             "--zip", pack_zip,
-        ],
-        check=True,
-    )
+        ]
+        if args.dynamic:
+            gen_cmd.append("--dynamic")
+        subprocess.run(gen_cmd, check=True)
 
     print(f"\n=== [2/4] Provisioning Colab T4 session '{args.session}' ===", flush=True)
     subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
@@ -61,21 +74,30 @@ def main() -> None:
     launcher_local = os.path.join(TRAIN_DIR, "_colab_launch_tmp.py")
     with open(launcher_local, "w", encoding="utf-8") as f:
         f.write(
-            "import os, shutil, subprocess, zipfile\n"
+            "import os, shutil, subprocess, sys, zipfile\n"
+            "def run_stream(cmd):\n"
+            "    print('>>>', ' '.join(cmd), flush=True)\n"
+            "    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)\n"
+            "    for line in p.stdout:\n"
+            "        print(line, end='', flush=True)\n"
+            "    rc = p.wait()\n"
+            "    if rc != 0:\n"
+            "        raise SystemExit(rc)\n"
             "os.makedirs('/content/dombra_pack', exist_ok=True)\n"
             "with zipfile.ZipFile('/content/dombra_train_pack.zip') as zf:\n"
             "    zf.extractall('/content/dombra_pack')\n"
             "if not os.path.isdir('/content/homr'):\n"
-            "    subprocess.run(['git', 'clone', '--depth', '1', 'https://github.com/liebharc/homr.git', '/content/homr'], check=True)\n"
+            "    run_stream(['git', 'clone', '--depth', '1', 'https://github.com/liebharc/homr.git', '/content/homr'])\n"
             "uv = shutil.which('uv') or '/usr/local/bin/uv'\n"
+            "if not os.path.isfile(uv):\n"
+            "    run_stream([sys.executable, '-m', 'pip', 'install', '-q', 'uv'])\n"
+            "    uv = shutil.which('uv') or '/usr/local/bin/uv'\n"
             "venv = '/content/homr_venv'\n"
-            "if not os.path.isdir(venv):\n"
+            "py_bin = os.path.join(venv, 'bin', 'python')\n"
+            "if not os.path.isfile(py_bin):\n"
             "    print('[setup] Creating Python 3.12 training venv on Colab...', flush=True)\n"
-            "    subprocess.run([uv, 'venv', '--python', '3.12', venv], check=True)\n"
-            "    # Strip onnx-simplifier from pyproject deps (slow C++ build, not needed for fp16 ONNX export)\n"
-            "    py_bin = os.path.join(venv, 'bin', 'python')\n"
-            "    # Install homr core + training deps cleanly via uv pip\n"
-            "    pkgs = [\n"
+            "    run_stream([uv, 'venv', '--python', '3.12', venv])\n"
+            "    pkgs_core = [\n"
             "        'torch', 'torchvision', 'timm', 'transformers>=4.53.2,<5', 'accelerate', 'safetensors',\n"
             "        'pytorch-lightning>=2.6.1,<3', 'x-transformers>=2.16.1,<2.31.19', 'segmentation-models-pytorch>=0.5.0,<0.7',\n"
             "        'albumentations>=2.0.8,<3', 'augraphy>=8.2.6,<9', 'opencv-python-headless',\n"
@@ -83,24 +105,21 @@ def main() -> None:
             "        'requests', 'typing_extensions', 'onnx>=1.20.1,<2', 'onnxconverter-common>=1.16.0,<2',\n"
             "        'onnxscript>=0.6.2,<0.8', 'onnxruntime-gpu[cuda,cudnn]>=1.24.1,<2', 'editdistance', 'music21', 'tqdm', 'einops',\n"
             "    ]\n"
-            "    subprocess.run([uv, 'pip', 'install', '--python', py_bin, *pkgs], check=True)\n"
-            "py_bin = os.path.join(venv, 'bin', 'python')\n"
+            "    run_stream([uv, 'pip', 'install', '--python', py_bin, *pkgs_core])\n"
+            "    run_stream([uv, 'pip', 'install', '--python', py_bin, 'datasets>=2.18,<4', 'huggingface-hub>=0.34.0,<1.0'])\n"
             "cmd = [\n"
-            "    py_bin, '/content/colab_finetune_worker.py',\n"
+            "    py_bin, '-u', '/content/colab_finetune_worker.py',\n"
             "    '--homr-root', '/content/homr',\n"
             "    '--pack-dir', '/content/dombra_pack',\n"
             "    '--out-dir', '/content/homr_dombra_out',\n"
             f"    '--epochs', '{args.epochs}',\n"
             f"    '--lr', '{args.lr}',\n"
             f"    '--batch-size', '{args.batch_size}',\n"
+            f"    '--grad-accum', '{args.grad_accum}',\n"
+            f"    '--replay-grandstaff', '{args.replay_grandstaff}',\n"
+            f"    '--ss-end-prob', '{args.ss_end_prob}',\n"
             "]\n"
-            "print('[train] Launching:', ' '.join(cmd), flush=True)\n"
-            "proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)\n"
-            "for line in proc.stdout:\n"
-            "    print(line, end='', flush=True)\n"
-            "ret = proc.wait()\n"
-            "if ret != 0:\n"
-            "    raise SystemExit(ret)\n"
+            "run_stream(cmd)\n"
         )
 
     out_model_dir = os.path.join(MODELS_DIR, f"homr_dombra_{args.version}")
@@ -108,10 +127,10 @@ def main() -> None:
     bundle_local = os.path.join(out_model_dir, f"homr_dombra_{args.version}_bundle.zip")
 
     try:
-        print("\n=== [3/4] Uploading dataset & running fine-tuning + ONNX export on Colab T4 ===", flush=True)
+        print("\n=== [3/4] Uploading dataset & running v3 Turbo fine-tuning + ONNX export on Colab T4 ===", flush=True)
         subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
-        subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "1800", "-f", launcher_local], check=True)
+        subprocess.run(["colab", "exec", "-s", args.session, "--timeout", str(args.timeout), "-f", launcher_local], check=True)
 
         print(f"\n=== [4/4] Downloading fine-tuned ONNX model bundle -> {out_model_dir} ===", flush=True)
         subprocess.run(["colab", "download", "-s", args.session, "/content/homr_dombra_bundle.zip", bundle_local], check=True)
@@ -127,7 +146,7 @@ def main() -> None:
         if not args.keep_colab:
             print(f"\nStopping Colab session '{args.session}' (Zero Idle Burn)...", flush=True)
             subprocess.run(["colab", "stop", "-s", args.session], check=False)
-            subprocess.run(["colab", "sessions"], check=False)
+            subprocess.run(["colab", "ls"], check=False)
 
 
 if __name__ == "__main__":

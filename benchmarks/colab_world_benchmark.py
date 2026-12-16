@@ -102,19 +102,24 @@ def benchmark_hf_kern_dataset(
     homr_python: str,
     ignore_unreliable_art: bool = False,
     ignore_dynamic: bool = False,
+    skip_stock: bool = False,
+    model_key: str = "homr_dombra_v2",
 ) -> dict:
-    """Evaluate stock homr vs homr_dombra_v2 on a HuggingFace **kern dataset (SMB / polish-scores)."""
+    """Evaluate stock homr vs custom homr model on a HuggingFace **kern dataset (SMB / polish-scores)."""
     from validation.ned_score import ScoreConfig, score_sample
 
-    print(f"\n=== WORLD BENCHMARK: {name} ({len(samples)} samples) ===", flush=True)
+    print(f"\n=== WORLD BENCHMARK: {name} ({len(samples)} samples, model={model_key}, skip_stock={skip_stock}) ===", flush=True)
     imgs = [s[2] for s in samples]
 
-    t0 = time.time()
-    stock_xmls = _run_homr_batch(imgs, os.path.join(work_root, f"{name}_stock"), None, run_custom_script, homr_python)
-    t_stock = round(time.time() - t0, 1)
+    stock_xmls = {}
+    t_stock = 0.0
+    if not skip_stock:
+        t0 = time.time()
+        stock_xmls = _run_homr_batch(imgs, os.path.join(work_root, f"{name}_stock"), None, run_custom_script, homr_python)
+        t_stock = round(time.time() - t0, 1)
 
     t1 = time.time()
-    v2_xmls = _run_homr_batch(imgs, os.path.join(work_root, f"{name}_v2"), weights_dir, run_custom_script, homr_python)
+    v2_xmls = _run_homr_batch(imgs, os.path.join(work_root, f"{name}_{model_key}"), weights_dir, run_custom_script, homr_python)
     t_v2 = round(time.time() - t1, 1)
 
     cfg_native = ScoreConfig(
@@ -176,13 +181,17 @@ def benchmark_hf_kern_dataset(
             out["summaryFirst10"] = _agg(per_sample[:10])
         return out
 
-    stock_res = _score_model(stock_xmls)
+    out_d: dict = {"dataset": name}
+    if not skip_stock:
+        stock_res = _score_model(stock_xmls)
+        stock_res["runtimeSec"] = t_stock
+        print(f"[{name}] Stock homr: {stock_res['summaryAll']}", flush=True)
+        out_d["stock_homr"] = stock_res
     v2_res = _score_model(v2_xmls)
-    stock_res["runtimeSec"] = t_stock
     v2_res["runtimeSec"] = t_v2
-    print(f"[{name}] Stock homr: {stock_res['summaryAll']}", flush=True)
-    print(f"[{name}] homr_dombra_v2: {v2_res['summaryAll']}", flush=True)
-    return {"dataset": name, "stock_homr": stock_res, "homr_dombra_v2": v2_res}
+    print(f"[{name}] {model_key}: {v2_res['summaryAll']}", flush=True)
+    out_d[model_key] = v2_res
+    return out_d
 
 
 def main() -> None:
@@ -190,11 +199,14 @@ def main() -> None:
     parser.add_argument("--homr-root", default="/content/homr")
     parser.add_argument("--bench-pack", default="/content/bench_pack")
     parser.add_argument("--weights-dir", default="/content/homr_dombra_v2")
+    parser.add_argument("--model-key", default="homr_dombra_v2", help="JSON key name for custom model (e.g. homr_dombra_v3)")
+    parser.add_argument("--skip-stock", action="store_true", help="Skip re-running stock homr baseline")
     parser.add_argument("--out-json", default="/content/world_benchmark_results.json")
     parser.add_argument("--smb-limit", type=int, default=20)
     parser.add_argument("--polish-limit", type=int, default=20)
     parser.add_argument("--only-world", action="store_true", help="Run only PRAIG/SMB and polish-scores")
     args = parser.parse_args()
+    mk = args.model_key
 
     os.chdir(args.homr_root)
     if args.homr_root not in sys.path:
@@ -232,7 +244,8 @@ def main() -> None:
                 f.write(row["image"]["bytes"])
             smb_samples.append((str(i), kern, img_p))
         report["benchmarks"]["PRAIG_SMB"] = benchmark_hf_kern_dataset(
-            "PRAIG_SMB", smb_samples, work_root, args.weights_dir, run_custom_script, homr_python
+            "PRAIG_SMB", smb_samples, work_root, args.weights_dir, run_custom_script, homr_python,
+            skip_stock=args.skip_stock, model_key=mk,
         )
     except Exception as e:
         print(f"[error] PRAIG/SMB failed: {e}", flush=True)
@@ -274,6 +287,8 @@ def main() -> None:
             homr_python,
             ignore_unreliable_art=True,
             ignore_dynamic=True,
+            skip_stock=args.skip_stock,
+            model_key=mk,
         )
     except Exception as e:
         print(f"[error] polish-scores failed: {e}", flush=True)
@@ -293,11 +308,13 @@ def main() -> None:
     q_pages = sorted(glob.glob(os.path.join(args.bench_pack, "qosalqa", "page-*.png")))
     q_gt = os.path.join(args.bench_pack, "qosalqa", "qosalqa_gold.musicxml")
     if q_pages and os.path.isfile(q_gt):
-        q_stock = _run_homr_batch(
-            q_pages, os.path.join(work_root, "qosalqa_stock"), None, run_custom_script, homr_python, merge_pages=True
-        ).get("__merged__")
+        q_stock = None
+        if not args.skip_stock:
+            q_stock = _run_homr_batch(
+                q_pages, os.path.join(work_root, "qosalqa_stock"), None, run_custom_script, homr_python, merge_pages=True
+            ).get("__merged__")
         q_v2 = _run_homr_batch(
-            q_pages, os.path.join(work_root, "qosalqa_v2"), args.weights_dir, run_custom_script, homr_python, merge_pages=True
+            q_pages, os.path.join(work_root, f"qosalqa_{mk}"), args.weights_dir, run_custom_script, homr_python, merge_pages=True
         ).get("__merged__")
 
         q_report = {}
@@ -307,10 +324,10 @@ def main() -> None:
             postprocess_musicxml(q_stock, q_stock_pp, title="Қосалқа", composer="Дина Нұрпейісова")
             q_report["stock_homr_postprocessed"] = evaluate_musicxml_pair(q_gt, q_stock_pp)
         if q_v2:
-            q_report["homr_dombra_v2_raw"] = evaluate_musicxml_pair(q_gt, q_v2)
-            q_v2_pp = os.path.join(work_root, "qosalqa_v2_pp.musicxml")
+            q_report[f"{mk}_raw"] = evaluate_musicxml_pair(q_gt, q_v2)
+            q_v2_pp = os.path.join(work_root, f"qosalqa_{mk}_pp.musicxml")
             postprocess_musicxml(q_v2, q_v2_pp, title="Қосалқа", composer="Дина Нұрпейісова")
-            q_report["homr_dombra_v2_postprocessed"] = evaluate_musicxml_pair(q_gt, q_v2_pp)
+            q_report[f"{mk}_postprocessed"] = evaluate_musicxml_pair(q_gt, q_v2_pp)
         report["benchmarks"]["kazakh_qosalqa_gold"] = q_report
         print("[Qosalqa] Results:", json.dumps({
             k: {
@@ -335,21 +352,23 @@ def main() -> None:
         pgs = sorted(glob.glob(os.path.join(args.bench_pack, slug, "page-*.png")))
         if not pgs:
             continue
-        st_xml = _run_homr_batch(
-            pgs, os.path.join(work_root, f"{slug}_stock"), None, run_custom_script, homr_python, merge_pages=True
-        ).get("__merged__")
+        st_xml = None
+        if not args.skip_stock:
+            st_xml = _run_homr_batch(
+                pgs, os.path.join(work_root, f"{slug}_stock"), None, run_custom_script, homr_python, merge_pages=True
+            ).get("__merged__")
         v2_xml = _run_homr_batch(
-            pgs, os.path.join(work_root, f"{slug}_v2"), args.weights_dir, run_custom_script, homr_python, merge_pages=True
+            pgs, os.path.join(work_root, f"{slug}_{mk}"), args.weights_dir, run_custom_script, homr_python, merge_pages=True
         ).get("__merged__")
         entry = {}
         if st_xml:
             entry["stock_homr_raw"] = audit_musicxml_structure(st_xml)
         if v2_xml:
-            entry["homr_dombra_v2_raw"] = audit_musicxml_structure(v2_xml)
-            v2_pp = os.path.join(work_root, f"{slug}_v2_pp.musicxml")
+            entry[f"{mk}_raw"] = audit_musicxml_structure(v2_xml)
+            v2_pp = os.path.join(work_root, f"{slug}_{mk}_pp.musicxml")
             pp_log = postprocess_musicxml(v2_xml, v2_pp, title=title, composer=composer)
-            entry["homr_dombra_v2_postprocessed"] = audit_musicxml_structure(v2_pp)
-            entry["postprocessLog"] = pp_log.to_dict()
+            entry[f"{mk}_postprocessed"] = audit_musicxml_structure(v2_pp)
+            entry[f"{mk}_postprocessLog"] = pp_log.to_dict()
         unseen_audit[slug] = entry
         print(f"[{slug}]", json.dumps(entry, ensure_ascii=False), flush=True)
     report["benchmarks"]["kazakh_unseen_real_pdfs"] = unseen_audit
@@ -363,11 +382,13 @@ def main() -> None:
         stress_items = json.load(open(stress_manifest_p, "r", encoding="utf-8"))
         stress_imgs = [os.path.join(args.bench_pack, "pdf_twin_stress", it["image"]) for it in stress_items]
 
-        st_map = _run_homr_batch(
-            stress_imgs, os.path.join(work_root, "stress_stock"), None, run_custom_script, homr_python
-        )
+        st_map = {}
+        if not args.skip_stock:
+            st_map = _run_homr_batch(
+                stress_imgs, os.path.join(work_root, "stress_stock"), None, run_custom_script, homr_python
+            )
         v2_map = _run_homr_batch(
-            stress_imgs, os.path.join(work_root, "stress_v2"), args.weights_dir, run_custom_script, homr_python
+            stress_imgs, os.path.join(work_root, f"stress_{mk}"), args.weights_dir, run_custom_script, homr_python
         )
 
         def _eval_stress(xml_map: dict[str, str], apply_pp: bool = False) -> dict:
@@ -418,11 +439,11 @@ def main() -> None:
                 "byProfile": {k: _agg_rows(v) for k, v in sorted(by_prof.items())},
             }
 
-        stress_res = {
-            "stock_homr_raw": _eval_stress(st_map, apply_pp=False),
-            "homr_dombra_v2_raw": _eval_stress(v2_map, apply_pp=False),
-            "homr_dombra_v2_postprocessed": _eval_stress(v2_map, apply_pp=True),
-        }
+        stress_res = {}
+        if not args.skip_stock:
+            stress_res["stock_homr_raw"] = _eval_stress(st_map, apply_pp=False)
+        stress_res[f"{mk}_raw"] = _eval_stress(v2_map, apply_pp=False)
+        stress_res[f"{mk}_postprocessed"] = _eval_stress(v2_map, apply_pp=True)
         report["benchmarks"]["kazakh_pdf_twin_stress_30"] = stress_res
         print("[PDF-Twin Stress 30]", json.dumps({k: v["overall"] for k, v in stress_res.items()}, indent=2), flush=True)
 

@@ -100,6 +100,8 @@ def build_pdf_twin_stress_test(out_dir: str, per_profile: int = 5, seed: int = 9
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run World + Kazakh Dombra OMR Benchmark Suite on Colab T4")
     parser.add_argument("--weights-dir", default=os.path.join(REPO_ROOT, "models", "homr_dombra_v2"))
+    parser.add_argument("--model-key", default=None, help="JSON key name for custom model (defaults to basename of --weights-dir)")
+    parser.add_argument("--skip-stock", action="store_true", help="Skip re-running stock homr baseline and merge custom model into existing JSON")
     parser.add_argument("--smb-limit", type=int, default=20)
     parser.add_argument("--polish-limit", type=int, default=20)
     parser.add_argument("--stress-per-profile", type=int, default=5)
@@ -109,6 +111,7 @@ def main() -> None:
     args = parser.parse_args()
 
     weights_dir = os.path.abspath(args.weights_dir)
+    model_key = args.model_key or os.path.basename(weights_dir.rstrip(os.sep))
     onnx_files = sorted(glob.glob(os.path.join(weights_dir, "*.onnx")))
     if len(onnx_files) < 2:
         raise SystemExit(f"Expected encoder & decoder ONNX files in {weights_dir}")
@@ -209,10 +212,12 @@ def main() -> None:
                     "    '--homr-root', '/content/homr',\n"
                     "    '--bench-pack', '/content/bench_pack',\n"
                     "    '--weights-dir', '/content/homr_dombra_v2',\n"
+                    f"    '--model-key', '{model_key}',\n"
                     "    '--out-json', '/content/world_benchmark_results.json',\n"
                     f"    '--smb-limit', '{args.smb_limit}',\n"
                     f"    '--polish-limit', '{args.polish_limit}',\n"
                     + ("    '--only-world',\n" if args.only_world else "")
+                    + ("    '--skip-stock',\n" if args.skip_stock else "")
                     + "]\n"
                     "run_stream(cmd)\n"
                 )
@@ -221,16 +226,25 @@ def main() -> None:
             subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "1800", "-f", setup_run], check=True)
 
             out_json = os.path.join(results_dir, "world_benchmark_results.json")
-            dl_json = os.path.join(tmp, "world_part.json") if args.only_world and os.path.isfile(out_json) else out_json
+            need_merge = (args.only_world or args.skip_stock) and os.path.isfile(out_json)
+            dl_json = os.path.join(tmp, "bench_part.json") if need_merge else out_json
             subprocess.run(["colab", "download", "-s", args.session, "/content/world_benchmark_results.json", dl_json], check=True)
             if dl_json != out_json:
                 merged = json.load(open(out_json, "r", encoding="utf-8"))
                 part = json.load(open(dl_json, "r", encoding="utf-8"))
-                merged.setdefault("benchmarks", {}).update(part.get("benchmarks", {}))
-                merged["worldBenchFinishedAt"] = part.get("finishedAt")
+                for bkey, bval in part.get("benchmarks", {}).items():
+                    if bkey in merged.setdefault("benchmarks", {}) and isinstance(merged["benchmarks"][bkey], dict) and isinstance(bval, dict):
+                        if bkey == "kazakh_unseen_real_pdfs":
+                            for slug, sval in bval.items():
+                                merged["benchmarks"][bkey].setdefault(slug, {}).update(sval)
+                        else:
+                            merged["benchmarks"][bkey].update(bval)
+                    else:
+                        merged["benchmarks"][bkey] = bval
+                merged[f"{model_key}BenchFinishedAt"] = part.get("finishedAt")
                 with open(out_json, "w", encoding="utf-8") as f:
                     json.dump(merged, f, ensure_ascii=False, indent=2)
-                print(f"[done] Merged world benchmarks into -> {out_json}", flush=True)
+                print(f"[done] Merged {model_key} benchmarks into -> {out_json}", flush=True)
             else:
                 print(f"[done] Downloaded benchmark results -> {out_json}", flush=True)
         finally:

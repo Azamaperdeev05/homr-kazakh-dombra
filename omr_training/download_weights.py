@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Download pre-trained `homr_dombra_v2` FP16 ONNX weights from GitHub Releases
-into `models/homr_dombra_v2/`.
+Download pre-trained Kazakh Dombra `homr` FP16 ONNX weights from GitHub Releases
+into `models/homr_dombra_<version>/` (defaults to latest `v3.0.0`).
 
 Usage:
   python3 omr_training/download_weights.py
-  python3 omr_training/download_weights.py --tag v2.0.0 --repo Azamaperdeev05/homr-kazakh-dombra
+  python3 omr_training/download_weights.py --tag v2.0.0 --asset homr_dombra_v2_bundle.zip --out-dir models/homr_dombra_v2
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def main() -> None:
     parser = argparse.ArgumentParser(description="Download homr-kazakh-dombra ONNX weights from GitHub Releases")
     parser.add_argument("--repo", default="Azamaperdeev05/homr-kazakh-dombra")
-    parser.add_argument("--tag", default="v2.0.0")
-    parser.add_argument("--asset", default="homr_dombra_v2_bundle.zip")
-    parser.add_argument("--out-dir", default=os.path.join(REPO_ROOT, "models", "homr_dombra_v2"))
+    parser.add_argument("--tag", default="v3.0.0")
+    parser.add_argument("--asset", default="homr_dombra_v3_bundle.zip")
+    parser.add_argument("--out-dir", default=os.path.join(REPO_ROOT, "models", "homr_dombra_v3"))
     args = parser.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
