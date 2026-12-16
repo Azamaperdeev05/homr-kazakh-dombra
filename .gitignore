@@ -1,0 +1,32 @@
+# Python & OS
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.DS_Store
+
+# Unrelated local Colab offload guide files
+01-Google-Colab-Offload-Guide.pdf
+02-All-Prompts-Copy-Paste.txt
+03-Google-Colab-Offload-Kit.zip
+google-colab-offload-kit/
+start_colab_chat.sh
+
+# Large generated model weights & training packs (hosted via GitHub Releases)
+models/*/*.onnx
+models/*/*.zip
+models/*/*.pth
+models/homr_dombra_v1/
+omr_training/build_pack_*/
+omr_training/*.zip
+
+# Private repo cache & local review renders
+omr_pipeline/repo_cache/
+omr_review_app/data/
+omr_output/*
+!omr_output/qosalqa_homr/
+omr_output/qosalqa_homr/*
+!omr_output/qosalqa_homr/qosalqa_homr.musicxml
+!omr_output/qosalqa_homr/qosalqa_homr_raw.musicxml
+!omr_output/qosalqa_homr/qosalqa_homr.mid
