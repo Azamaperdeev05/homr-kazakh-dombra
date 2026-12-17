@@ -4,6 +4,14 @@ This report compares **Stock `homr`** (`pytorch_model_617`), **`homr_dombra_v2`*
 
 Raw machine-readable results: [`results/world_benchmark_results.json`](results/world_benchmark_results.json).
 
+<p align="center">
+  <img src="../docs/assets/benchmark_progression.png" alt="5-Suite World & Kazakh Benchmark Progression (Stock -> v2 -> v3 -> v4)" width="100%" />
+</p>
+
+<p align="center">
+  <img src="../docs/assets/noisy_student_funnel_and_evolution.png" alt="Stage-1 Noisy-Student Quality Funnel & 4-Generation Error Trajectory" width="100%" />
+</p>
+
 ---
 
 ## 1. World-Standard OMR Metrics Used
@@ -35,6 +43,10 @@ Reference external baselines on SMB-10 (`liebharc/homr/Benchmark.md`): `oemer`: 
 
 **Finding:** **`homr_dombra_v4` sets new all-time bests on BOTH `musicdiff` OMR-NED and Native Token NED across SMB-10 (`12.95%` / `16.09%`) and SMB-20 (`17.26%` / `19.74%`)**, beating Stock `homr` by `-0.92 pp` on SMB-10 `musicdiff` and `-0.73 pp` on SMB-20 `musicdiff`.
 
+<p align="center">
+  <img src="../docs/assets/world_leaderboard_chart.png" alt="Global OMR Leaderboard — ISMIR 2025 PRAIG/SMB-10 & Polish-Scores" width="100%" />
+</p>
+
 ---
 
 ## 3. Benchmark 2: `btrkeks/polish-scores` (Historical European Classical Scans)
@@ -51,6 +63,10 @@ Dataset: Hugging Face [`btrkeks/polish-scores`](https://huggingface.co/datasets/
 Reference external baselines (`liebharc/homr/Benchmark.md`): `copisteria`: `26.4%` (`musicdiff`), `transcoda`: `52.6%`.
 
 **Finding:** `homr_dombra_v4` achieves **`18.55%` `musicdiff` OMR-NED** (`-0.91 pp` better than Stock `homr`), proving zero catastrophic forgetting across classical European multi-clef literature.
+
+<p align="center">
+  <img src="../docs/assets/per_sample_distributions.png" alt="Per-Page Head-to-Head Scatter Plot across 40 Unseen Classical Pages" width="100%" />
+</p>
 
 ---
 
@@ -76,6 +92,14 @@ Dataset: [`pdf_twin_stress_30/`](pdf_twin_stress_30/) — 30 completely unseen K
 | `broken_toner_faded` | `16.38%` / `80.31%` | `15.80%` / `80.00%` | **`5.15%` / `94.80%`** | **3.2x** (Stage-0 Comb Restorer breakthrough) |
 | `thick_press` | `23.49%` / `73.99%` | `7.51%` / `93.33%` | **`7.51%` / `93.33%`** | **3.1x** |
 
+<p align="center">
+  <img src="../docs/assets/degradation_profiles_chart.png" alt="6 PDF Scan Degradation Profiles — Stock vs v3 vs v4" width="100%" />
+</p>
+
+<p align="center">
+  <img src="../docs/assets/scan_restorer_before_after.png" alt="Stage-0 Adaptive 5-Line Comb Scan Restorer Visual Proof" width="960" />
+</p>
+
 ---
 
 ## 5. Benchmark 4: Real Scanned Full-Score Gold — "Qosalqa" (Dina Nurpeisova)
@@ -91,6 +115,10 @@ Full 3-page scanned PDF (22 systems, 99 measures, 29 time-signature changes, 967
 | **`homr_dombra_v4` + PP** | **`8.10%`** | **`7.43%`** | **`9.14%`** | **`92.85%`** | **`99.59%`** | **`0`** |
 
 Monotonic four-generation error reduction on real archival Qosalqa: **`17.18%` (Stock) -> `11.17%` (`v2`) -> `9.63%` (`v3`) -> `8.10%` (`v4`)** (**2.12x lower error than Stock**, with **99.59% Pitch F1**).
+
+<p align="center">
+  <img src="../docs/assets/component_error_breakdown.png" alt="Per-Component Musical Error & Qosalqa Full-Score Metrics Breakdown" width="100%" />
+</p>
 
 ---
 
@@ -116,3 +144,15 @@ On BOTH completely unseen archival Kazakh books (`Aday` and `Sarzhaylau`), **`ho
 ## 7. Stage-4 Kazakh Dombra Bowing (`П` / `V`) Detection Benchmark
 
 On unseen real **Aday** System 1 (`omr_review_app/data/aday/orig/sys_01.png`), `omr_pipeline/dombra_bowing.py` detected **`25 / 25` (`100.0%` precision and recall: `9` down-bow `П`, `16` up-bow `V`)** while ignoring the Cyrillic tempo header (*«Жылдам, тегеурінді»*), injecting `24` standard MusicXML `<down-bow/>` / `<up-bow/>` articulations cleanly onto aligned note onsets.
+
+<p align="center">
+  <img src="../docs/assets/dombra_bowing_detection.png" alt="Stage-4 Kazakh Dombra П/V Bowing Detector Visual Proof" width="960" />
+</p>
+
+---
+
+## 8. Training Efficiency & Validation Error Collapse (`v2 -> v3 -> v4`)
+
+<p align="center">
+  <img src="../docs/assets/training_efficiency.png" alt="Colab Tesla T4 Training Scale & Validation Component Error Collapse" width="100%" />
+</p>

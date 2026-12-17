@@ -50,6 +50,10 @@ Every generation (**Stock `homr`**, **`v2`**, **`v3`**, **`v4`**) was evaluated 
 
 ### 1. International Classical OMR Benchmarks (100% Multi-Clef Fair — Generalization Proof)
 
+<p align="center">
+  <img src="docs/assets/world_leaderboard_chart.png" alt="Global OMR Leaderboard — HOMR Kazakh Dombra v4 vs External OMR Engines" width="100%" />
+</p>
+
 | Benchmark Dataset | Metric | Stock `homr` | `v2` | `v3` | **`v4` (Ours)** | External Baselines (`homr/Benchmark.md`) |
 |---|---|---:|---:|---:|---:|---|
 | **`PRAIG/SMB-10`** (ISMIR 2025 leaderboard split) | `musicdiff` OMR-NED | `13.87%` | `15.18%` | `14.81%` | **`12.95%`** (-0.92 pp) | `oemer`: `77.3%`, `transcoda`: `78.8%` |
@@ -69,6 +73,16 @@ Every generation (**Stock `homr`**, **`v2`**, **`v3`**, **`v4`**) was evaluated 
 | **Hardest Profile: `broken_toner_faded`** | `musicdiff` OMR-NED / F1 | `16.38%` / `80.3%` | `15.96%` / `80.0%` | `15.80%` / `80.0%` | **`5.15%` / `94.8%`** (3.2x lower) |
 | **Unseen Real Scan: Aday** (3p, 85 measures) | Spurious `F4` Clefs (RAW) | `15` | `5` | `0` | **`0`** (0 post-proc fixes needed) |
 | **Unseen Real Scan: Sarzhaylau** (3p, 85 measures) | Spurious `F4` / `<staves>2` (RAW) | `2` / `3` | `2` / `1` | `2` / `1` | **`0` / `0`** (-100% RAW!) |
+
+### 3. Per-Component Musical Error Breakdown & Per-Page Head-to-Head Analysis
+
+<p align="center">
+  <img src="docs/assets/component_error_breakdown.png" alt="Per-Component Musical Accuracy & Qosalqa Full-Score Error Breakdown" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/per_sample_distributions.png" alt="Per-Page Head-to-Head Scatter Plot across 40 Unseen Classical Pages" width="100%" />
+</p>
 
 ---
 
@@ -113,6 +127,10 @@ Standard OMR systems discard dombra strumming symbols (`П` down-stroke / қар
 ## Stage 1 & Stage 2: Leak-Free Noisy-Student Self-Training on Free Colab T4
 
 Using our Stage-1 miner (`omr_training/mine_noisy_student.py`) across **45 distinct Kazakh kui books (86 pages)** — strictly excluding `Qosalqa`, `Aday`, and `Sarzhaylau` for zero test leakage — we mined **404 mathematically beat-exact, 1-to-1 aligned, gutter-free real Kazakh staves** (expanding real Kazakh training data **35x**). Combined with 12 human-verified gold staves, 3,000 dynamic PDF-twin staves, 32 authentic Kazakh book paper textures, and 500 leak-free `PRAIG/grandstaff` classical replay staves (**24,192 unique views in 28.0 minutes on Free Tesla T4**, Top-3 Model Soup selected):
+
+<p align="center">
+  <img src="docs/assets/noisy_student_funnel_and_evolution.png" alt="Stage-1 Noisy-Student Quality Funnel & 4-Generation Monotonic Error Trajectory" width="100%" />
+</p>
 
 <p align="center">
   <img src="docs/assets/training_efficiency.png" alt="Colab Tesla T4 Noisy-Student Scaling & Validation Error Collapse" width="100%" />
