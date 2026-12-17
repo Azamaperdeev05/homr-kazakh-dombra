@@ -12,8 +12,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Pipeline unit tests (homr pinned in omr_training/homr_pin.py)
         run: uvx --python 3.12 --from 'homr[cpu]==1.0.0' python -m unittest discover -s omr_pipeline/tests -p 'test_*.py' -v
-      - name: Leak-free split and data engine tests
-        run: uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 python -m unittest omr_training/tests/test_eval_split.py omr_training/tests/test_data_engine.py -v
+      - name: Leak-free split, data engine and model phase tests
+        run: uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 python -m unittest omr_training/tests/test_eval_split.py omr_training/tests/test_data_engine.py omr_training/tests/test_model_phase.py -v
       - name: Pin consistency
         run: |
           python3 - <<'PY'

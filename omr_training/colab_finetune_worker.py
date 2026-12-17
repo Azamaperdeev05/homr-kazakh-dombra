@@ -607,6 +607,11 @@ def main() -> None:
     parser.add_argument("--mps-bf16", action="store_true", help="Enable bfloat16 mixed precision on Apple Silicon MPS")
     parser.add_argument("--freeze-backbone", action="store_true")
     parser.add_argument("--skip-onnx", action="store_true")
+    parser.add_argument(
+        "--wise-ft-alphas", default="0.5,0.7,0.85,1.0",
+        help="WiSE-FT: comma-separated alphas to interpolate with pretrained 617, picked on real val ('' disables)",
+    )
+    parser.add_argument("--wise-ft-tolerance", type=float, default=0.0002, help="Prefer smaller alpha within this accuracy tolerance")
     args = parser.parse_args()
 
     os.chdir(args.homr_root)
@@ -807,6 +812,35 @@ def main() -> None:
     final_val = soup_metrics if chosen_variant == "model_soup_top3" else post_metrics
     final_real = soup_real if chosen_variant == "model_soup_top3" else post_real
 
+    # WiSE-FT: interpolate the chosen weights with pretrained 617 and pick alpha on the selection set
+    # (real val when it is big enough, otherwise the mixed val). Never uses the locked test split.
+    from wise_ft import choose_alpha, interpolate_state_dicts, parse_alphas
+
+    wise = None
+    alphas = parse_alphas(args.wise_ft_alphas)
+    if alphas:
+        sel_ds = real_val_ds if (real_val_ds is not None and len(real_val_ds) >= 8) else val_ds
+        sel_name = "realVal" if sel_ds is real_val_ds else "val"
+        finetuned_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        pretrained_state = {k: v.detach().cpu() for k, v in load_model(config).state_dict().items()}
+        scores: dict[float, float] = {}
+        metrics_by_alpha: dict[str, dict] = {}
+        for a in alphas:
+            model.load_state_dict(interpolate_state_dicts(pretrained_state, finetuned_state, a), strict=True)
+            m = _eval_on(sel_ds)
+            scores[a] = float(m["eval_accuracy"])
+            metrics_by_alpha[str(a)] = m
+            print(f"[wise-ft] alpha={a:.2f} {sel_name} eval_accuracy={scores[a]:.5f}", flush=True)
+        best_a = choose_alpha(scores, higher_is_better=True, tolerance=args.wise_ft_tolerance)
+        model.load_state_dict(interpolate_state_dicts(pretrained_state, finetuned_state, best_a), strict=True)
+        print(f"[wise-ft] SELECTED alpha={best_a:.2f} on {sel_name}", flush=True)
+        wise = {"selectionSet": sel_name, "alphas": alphas, "scores": scores, "chosenAlpha": best_a, "metrics": metrics_by_alpha}
+        if best_a < 1.0:
+            chosen_variant = f"{chosen_variant}+wise_ft_{best_a:.2f}"
+            final_val = _eval_on(val_ds)
+            final_real = _eval_on(real_val_ds)
+        del pretrained_state, finetuned_state
+
     ft_pth = os.path.join(args.out_dir, "homr_dombra_finetuned.pth")
     torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, ft_pth)
     print(f"[save] Saved final ({chosen_variant}) PyTorch checkpoint -> {ft_pth}", flush=True)
@@ -833,6 +867,7 @@ def main() -> None:
     summary = {
         "version": "v4_noisy_student_turbo" if n_ns > 0 else "v3_turbo",
         "homrCommit": homr_commit,
+        "wiseFt": wise,
         "realValFixed": True,
         "device": dev_label,
         "chosenVariant": chosen_variant,

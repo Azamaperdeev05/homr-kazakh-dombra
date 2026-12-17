@@ -45,6 +45,17 @@ Fixes in place for the next release:
 - **Ablation** `--stock-ablation` (stock weights with the same inference flags) and per-page Stress-30 results for bootstrap CIs.
 - **CI** runs the unit and leak tests on every push.
 
+**Local ablation on the 12 locked Qosalqa gold staves** (`benchmarks/eval_staves.py`, CPU, homr 1.0.0; raw JSON in [`benchmarks/results/staff_eval_locked.json`](benchmarks/results/staff_eval_locked.json)). Flags = `--auto-restore --constrained-decoding --dombra-mode`:
+
+| Variant | OMR-NED | Exact Note F1 | Staves that differ from the row above |
+|---|---:|---:|---|
+| Stock | `11.83%` | `88.27%` | — |
+| Stock + flags | `3.86%` | `96.60%` | 1 of 12 (a hallucinated alto clef) |
+| v5 + flags* | `3.47%` | `97.05%` | 3 of 12 |
+| v5 + flags + beam 4* | `1.94%` | `98.79%` | 1 of 12 |
+
+\*v4/v5 trained on these staves, so their rows are contaminated. Paired bootstrap CIs include 0 for every step. Readings: most of the historical "model" gain on Qosalqa comes from the inference flags; v4 and v5 produce identical output on all 12 staves (their weights differ by at most `0.0016`); the Qosalqa gold was made by correcting homr output, so it favours homr-like transcriptions; 12 staves are too few and too easy to rank models. A bigger, harder locked test set is the priority.
+
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
 ---
@@ -285,7 +296,7 @@ python3 omr_training/blend_model_soup.py \
 
 # Unit tests + leak-free split tests
 uvx --python 3.12 --from 'homr[cpu]==1.0.0' python -m unittest discover -s omr_pipeline/tests -p 'test_*.py' -v
-uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 python -m unittest omr_training/tests/test_eval_split.py omr_training/tests/test_data_engine.py -v
+uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 python -m unittest omr_training/tests/test_eval_split.py omr_training/tests/test_data_engine.py omr_training/tests/test_model_phase.py -v
 
 # Full 5-suite World + Kazakh Benchmark on Colab T4
 python3 benchmarks/run_world_benchmark_colab.py \
@@ -294,7 +305,18 @@ python3 benchmarks/run_world_benchmark_colab.py \
 
 # Paired bootstrap 95% CIs between any two models in the results JSON
 python3 benchmarks/paired_bootstrap.py --a stock_homr --b homr_dombra_v5
+
+# Local CPU staff-level ablation on the locked test staves (no Colab)
+F=--auto-restore,--constrained-decoding,--dombra-mode
+uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 --with musicdiff --with converter21 --with editdistance \
+    python benchmarks/eval_staves.py --variant stock=stock --variant stock_flags=stock:$F \
+    --variant v5_flags=models/homr_dombra_v5:$F --variant v5_flags_beam4=models/homr_dombra_v5:$F,--beam-size,4
+python3 benchmarks/paired_bootstrap.py --results benchmarks/results/staff_eval_locked.json --a stock --b stock_flags
 ```
+
+Training applies WiSE-FT by default (`--wise-ft-alphas 0.5,0.7,0.85,1.0`): the fine-tuned weights are
+interpolated with pretrained `pytorch_model_617` and alpha is chosen on real validation staves, never
+on the locked test split.
 
 ---
 

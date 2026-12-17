@@ -185,7 +185,8 @@ def main() -> None:
         print("\n=== [3/4] Uploading dataset & launching WebSocket-proof detached training on Colab T4 ===", flush=True)
         subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
-        subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, "dataset_split.py"), "/content/dataset_split.py"], check=True)
+        for helper in ("dataset_split.py", "wise_ft.py"):
+            subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, helper), f"/content/{helper}"], check=True)
         subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "900", "-f", launcher_local], check=True)
 
         print("[monitor] Detached training running on T4 — polling via 60s kernel heartbeat (keeps Colab alive + immune to WebSocket drops)...", flush=True)
