@@ -42,6 +42,7 @@ OUT_ROOT = os.path.join(REPO_ROOT, "omr_output")
 
 sys.path.insert(0, PIPELINE_DIR)
 from dombra_bowing import inject_bowing_into_musicxml  # noqa: E402
+from dombra_tab import tab_musicxml_file  # noqa: E402
 from dombra_postprocess import postprocess_musicxml  # noqa: E402
 SCAN_RESTORER_PY = os.path.join(PIPELINE_DIR, "scan_restorer.py")
 
@@ -544,6 +545,10 @@ def main() -> None:
     parser.add_argument("--colab-session", default="homr-gpu", help="Colab session name when --backend colab")
     parser.add_argument("--keep-colab", action="store_true", help="Do not stop Colab session after job")
     parser.add_argument("--skip-postprocess", action="store_true", help="Skip Kazakh Dombra Post-Processor")
+    parser.add_argument(
+        "--tab", default=None, metavar="TUNING",
+        help="Also write dombra tablature (string/fret): auto, quart (D4-G4), quint (D4-A4) or HIGH,LOW",
+    )
     args = parser.parse_args()
 
     extra_custom_flags: list[str] = []
@@ -621,6 +626,14 @@ def main() -> None:
         mid_dst = os.path.join(out_dir, f"{piece_id}_homr.mid")
         score.write("midi", fp=mid_dst)
 
+        tab_lines = ""
+        if args.tab:
+            tab_xml = os.path.join(out_dir, f"{piece_id}_tab.musicxml")
+            tab_txt = os.path.join(out_dir, f"{piece_id}_tab.txt")
+            tres = tab_musicxml_file(fixed_dst, tab_xml, tuning=args.tab, text_out=tab_txt)
+            print("Dombra tablature:", json.dumps(tres.to_dict(), ensure_ascii=False))
+            tab_lines = f"  Tab:      {tab_xml} ({tres.tuning}, {len(tres.unplayable)} unplayable notes)\n"
+
         # Crop original system images and package for Review Workbench
         orig_dir = os.path.join(APP_DATA_DIR, piece_id, "orig")
         crops_meta = crop_systems_from_staff_txts(pages, staff_txts, orig_dir)
@@ -642,6 +655,7 @@ def main() -> None:
         f"\nDONE! '{title}' ingested ({score_data['totalSystems']} systems, {score_data['totalMeasures']} measures).\n"
         f"  MusicXML: {fixed_dst}\n"
         f"  MIDI:     {mid_dst}\n"
+        f"{tab_lines}"
         f"  Review:   http://127.0.0.1:8780/?piece={piece_id}"
     )
 

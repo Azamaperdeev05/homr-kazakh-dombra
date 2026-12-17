@@ -258,6 +258,17 @@ uvx --python 3.12 --from 'homr[cpu]==1.0.0' python omr_training/run_homr_custom.
     page-1.png page-2.png
 ```
 
+Dombra tablature (string + fret for every note, fourth or fifth tuning picked automatically), either
+during ingestion with `--tab auto` or on any MusicXML:
+
+```bash
+python3 omr_pipeline/dombra_tab.py score.musicxml score_tab.musicxml --tuning auto --text score_tab.txt
+```
+
+String 1 is the higher string, string 2 the lower one; frets are semitones above the open string
+(chromatic academic dombra). On the 31 gold staves every note fits the fourth tuning D4–G4, while the
+fifth tuning leaves 105 notes unplayable, so `auto` picks the fourth.
+
 Standalone Stage-0 scan restoration or Stage-4 bowing injection:
 
 ```bash
@@ -330,6 +341,7 @@ on the locked test split.
 ├── omr_pipeline/                     # Modular Stage-0, Ingestion, Post-Processor & Stage-4
 │   ├── scan_restorer.py              # Stage 0: Adaptive 5-line comb broken-staff restorer
 │   ├── dombra_bowing.py              # Stage 4: Kazakh dombra П/V bowing detector & injector
+│   ├── dombra_tab.py                 # Dombra string/fret tablature (MusicXML + text)
 │   ├── dombra_postprocess.py         # Deterministic Kazakh dombra MusicXML post-processor
 │   ├── ingest_kui.py                 # End-to-end PDF -> MusicXML/MIDI/SVG/AL Workbench CLI
 │   ├── fetch_from_repo.py            # Multi-book Kazakh kui catalog fetcher
