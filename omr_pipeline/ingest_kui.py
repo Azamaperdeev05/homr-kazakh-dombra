@@ -106,9 +106,13 @@ def run_homr_local(
     work_dir: str,
     custom_weights: str | None = None,
     extra_custom_flags: list[str] | None = None,
-) -> tuple[str, list[str]]:
+) -> tuple[str, list[str], str | None]:
+    unc_json: str | None = None
     if custom_weights:
-        flags = extra_custom_flags or []
+        flags = list(extra_custom_flags or [])
+        unc_json = os.path.join(work_dir, "decoder_uncertainty.json")
+        if "--uncertainty-json" not in flags:
+            flags.extend(["--uncertainty-json", unc_json])
         print(f"[homr local] Running with custom weights '{custom_weights}' ({' '.join(flags) or 'default'}) on {len(pages)} pages...", flush=True)
         cmd = [
             "uvx", "--python", "3.12", "--from", "homr[cpu]", "python",
@@ -121,7 +125,9 @@ def run_homr_local(
     subprocess.run(cmd, cwd=work_dir, check=True)
     merged = os.path.join(os.path.dirname(pages[0]), os.path.splitext(os.path.basename(pages[0]))[0] + ".musicxml")
     staff_txts = [os.path.splitext(p)[0] + ".txt" for p in pages]
-    return merged, staff_txts
+    if unc_json and not os.path.isfile(unc_json):
+        unc_json = None
+    return merged, staff_txts, unc_json
 
 
 def run_homr_colab(
@@ -131,7 +137,7 @@ def run_homr_colab(
     keep_colab: bool,
     custom_weights: str | None = None,
     extra_custom_flags: list[str] | None = None,
-) -> tuple[str, list[str]]:
+) -> tuple[str, list[str], str | None]:
     print(f"[homr colab] Provisioning T4 GPU session '{session_name}'...", flush=True)
     zip_in = os.path.join(work_dir, "pages_upload.zip")
     with zipfile.ZipFile(zip_in, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -178,13 +184,14 @@ def run_homr_colab(
                     f"extra_flags = {flags_repr}\n"
                     "cmd = [uvx, '--python', '3.12', '--from', 'homr[cuda]', 'python', "
                     "'/content/custom_weights/run_homr_custom.py', '--weights-dir', '/content/custom_weights', "
+                    "'--uncertainty-json', '/content/homr_job/decoder_uncertainty.json', "
                     "*extra_flags, '--write-staff-positions', *pages]\n"
                     if use_custom
                     else "cmd = [uvx, '--python', '3.12', '--from', 'homr[cuda]', 'homr', '--write-staff-positions', *pages]\n"
                 )
                 + "subprocess.run(cmd, check=True)\n"
                 "with zipfile.ZipFile('/content/homr_out.zip', 'w', zipfile.ZIP_DEFLATED) as zf:\n"
-                "    for p in sorted(glob.glob('/content/homr_job/*.musicxml') + glob.glob('/content/homr_job/*.txt')):\n"
+                "    for p in sorted(glob.glob('/content/homr_job/*.musicxml') + glob.glob('/content/homr_job/*.txt') + glob.glob('/content/homr_job/*.json')):\n"
                 "        zf.write(p, os.path.basename(p))\n"
                 "print('COLAB_HOMR_DONE', flush=True)\n"
             )
@@ -201,7 +208,9 @@ def run_homr_colab(
 
     merged = os.path.join(os.path.dirname(pages[0]), os.path.splitext(os.path.basename(pages[0]))[0] + ".musicxml")
     staff_txts = [os.path.splitext(p)[0] + ".txt" for p in pages]
-    return merged, staff_txts
+    unc_candidate = os.path.join(os.path.dirname(pages[0]), "decoder_uncertainty.json")
+    unc_json = unc_candidate if os.path.isfile(unc_candidate) else None
+    return merged, staff_txts, unc_json
 
 
 def crop_systems_from_staff_txts(pages: list[str], staff_txts: list[str], orig_dir: str) -> list[dict]:
@@ -314,6 +323,7 @@ def slice_render_and_package(
     sys_ranges: list[list[int]],
     total_pages: int,
     detect_bowing: bool = False,
+    uncertainty_entries: list[dict] | None = None,
 ) -> dict:
     piece_data_dir = os.path.join(APP_DATA_DIR, piece_id)
     mxml_dir = os.path.join(piece_data_dir, "mxml")
@@ -339,6 +349,20 @@ def slice_render_and_package(
             if attr.find("time/beats") is not None and attr.find("time/beat-type") is not None:
                 running["beats"] = attr.findtext("time/beats")
                 running["beat_type"] = attr.findtext("time/beat-type")
+
+    unc_rank_map: dict[int, int] = {}
+    if uncertainty_entries and len(uncertainty_entries) >= min(len(crops_meta), len(sys_ranges)):
+        n_sys_tmp = min(len(crops_meta), len(sys_ranges))
+        order = sorted(
+            range(n_sys_tmp),
+            key=lambda idx: float(
+                uncertainty_entries[idx].get(
+                    "meanEntropy", uncertainty_entries[idx].get("mean_entropy", 0.0)
+                )
+            ),
+            reverse=True,
+        )
+        unc_rank_map = {idx: rank + 1 for rank, idx in enumerate(order)}
 
     systems_json = []
     n_sys = min(len(crops_meta), len(sys_ranges))
@@ -389,7 +413,7 @@ def slice_render_and_package(
                     bowing_injected = int(bres.get("injectedIntoMusicXML", 0))
                 except Exception:
                     bowing_injected = 0
-        systems_json.append({
+        sys_entry = {
             "id": sid,
             "page": cm["page"],
             "row": cm["row"],
@@ -399,7 +423,16 @@ def slice_render_and_package(
             "bowingCount": bowing_injected,
             "origImage": f"/data/{piece_id}/orig/sys_{sid:02d}.png",
             "omrSvg": f"/data/{piece_id}/svgs/sys_{sid:02d}.svg",
-        })
+        }
+        if uncertainty_entries and i < len(uncertainty_entries):
+            ue = uncertainty_entries[i]
+            sys_entry["uncertainty"] = {
+                "meanEntropy": round(float(ue.get("meanEntropy", ue.get("mean_entropy", 0.0))), 4),
+                "lowConfSteps": int(ue.get("lowConfSteps", ue.get("low_conf_steps", 0))),
+                "lowConfRatio": round(float(ue.get("lowConfRatio", ue.get("low_conf_ratio", 0.0))), 4),
+                "rank": unc_rank_map.get(i, i + 1),
+            }
+        systems_json.append(sys_entry)
 
     # Render all single-system SVGs locally using Verovio
     render_code = (
@@ -499,6 +532,8 @@ def main() -> None:
     parser.add_argument("--backend", choices=["local", "colab"], default="local", help="Where to run homr")
     parser.add_argument("--custom-weights", default=None, help="Directory with custom fine-tuned homr ONNX weights (e.g. models/homr_dombra_v4)")
     parser.add_argument("--v4", action="store_true", help="Enable full v4 pipeline: auto-restore + constrained decoding + dombra-mode + П/V bowing injection")
+    parser.add_argument("--v5", action="store_true", help="Enable full v5 pipeline: v4 + Beat-Aware Beam Search (K=4)")
+    parser.add_argument("--beam-size", type=int, default=1, help="Beam width for Beat-Aware Beam Search (e.g. 4)")
     parser.add_argument("--auto-restore", action="store_true", help="Enable Stage-0 adaptive broken-staff-line restorer")
     parser.add_argument("--constrained-decoding", action="store_true", help="Enable Stage-3 grammar-constrained decoding")
     parser.add_argument("--dombra-mode", action="store_true", help="Enable Stage-3 Kazakh dombra treble-clef prior")
@@ -510,15 +545,18 @@ def main() -> None:
     args = parser.parse_args()
 
     extra_custom_flags: list[str] = []
-    if args.v4 or args.auto_restore:
+    if args.v5 or args.v4 or args.auto_restore:
         extra_custom_flags.append("--auto-restore")
-    if args.v4 or args.constrained_decoding:
+    if args.v5 or args.v4 or args.constrained_decoding:
         extra_custom_flags.append("--constrained-decoding")
-    if args.v4 or args.dombra_mode:
+    if args.v5 or args.v4 or args.dombra_mode:
         extra_custom_flags.append("--dombra-mode")
+    beam_k = max(4 if args.v5 else 1, args.beam_size)
+    if beam_k > 1:
+        extra_custom_flags.extend(["--beam-size", str(beam_k)])
     if args.tta:
         extra_custom_flags.append("--tta")
-    use_bowing = bool(args.v4 or args.detect_bowing)
+    use_bowing = bool(args.v5 or args.v4 or args.detect_bowing)
 
     pdf_path = os.path.abspath(args.pdf)
     if not os.path.isfile(pdf_path):
@@ -539,19 +577,28 @@ def main() -> None:
 
         custom_tag = f" [{os.path.basename(os.path.abspath(args.custom_weights))}]" if args.custom_weights else ""
         if args.backend == "colab":
-            raw_mxml, staff_txts = run_homr_colab(
+            raw_mxml, staff_txts, unc_json = run_homr_colab(
                 pages, tmp, args.colab_session, args.keep_colab,
                 custom_weights=args.custom_weights,
                 extra_custom_flags=extra_custom_flags,
             )
             model_label = f"homr{custom_tag} (CUDA) + Домбыра Post-Processor"
         else:
-            raw_mxml, staff_txts = run_homr_local(
+            raw_mxml, staff_txts, unc_json = run_homr_local(
                 pages, tmp,
                 custom_weights=args.custom_weights,
                 extra_custom_flags=extra_custom_flags,
             )
             model_label = f"homr{custom_tag} (CPU) + Домбыра Post-Processor"
+
+        uncertainty_entries: list[dict] | None = None
+        if unc_json and os.path.isfile(unc_json):
+            try:
+                with open(unc_json, "r", encoding="utf-8") as f:
+                    uncertainty_entries = json.load(f)
+                shutil.copy2(unc_json, os.path.join(out_dir, f"{piece_id}_uncertainty.json"))
+            except Exception:
+                uncertainty_entries = None
 
         raw_dst = os.path.join(out_dir, f"{piece_id}_homr_raw.musicxml")
         fixed_dst = os.path.join(out_dir, f"{piece_id}_homr.musicxml")
@@ -586,6 +633,7 @@ def main() -> None:
             sys_ranges=sys_ranges,
             total_pages=len(pages),
             detect_bowing=use_bowing,
+            uncertainty_entries=uncertainty_entries,
         )
 
     print(

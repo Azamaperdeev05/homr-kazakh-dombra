@@ -240,16 +240,18 @@ def main() -> None:
         proc_pages.append((p, dst))
     print(f"[mine] Stage-0 adaptive restorer healed {restored_count}/{len(pages)} faded pages", flush=True)
 
-    # Step 2: Run homr_dombra_v3 across ALL pages in ONE warm CUDA T4 directory pass!
+    # Step 2: Run homr_dombra_v4 teacher across ALL pages in ONE warm CUDA T4 directory pass!
     run_custom = os.path.join(args.tools_dir, "run_homr_custom.py")
+    unc_path = "/content/mine_uncertainty.json"
     cmd = [
         sys.executable, run_custom,
         "--weights-dir", args.weights_dir,
         "--constrained-decoding", "--dombra-mode",
+        "--uncertainty-json", unc_path,
         "--write-staff-positions", "--no-title",
         work_dir,
     ]
-    print(f"[mine] Running homr_dombra_v3 teacher on {len(pages)} pages on T4 CUDA...", flush=True)
+    print(f"[mine] Running Round-2 teacher on {len(pages)} pages on T4 CUDA...", flush=True)
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         print(f"[mine] homr exited rc={proc.returncode}, tail: {proc.stderr[-400:]}", flush=True)
@@ -263,6 +265,7 @@ def main() -> None:
         os.makedirs(d, exist_ok=True)
 
     records = []
+    al_candidates = []
     stats = {
         "pagesTotal": len(pages),
         "pagesTranscribed": 0,
@@ -272,6 +275,7 @@ def main() -> None:
         "rejectedMisalignedPage": 0,
         "rejectedBeatMismatch": 0,
         "rejectedTooShortOrArtifacts": 0,
+        "rejectedGutterOrAspect": 0,
         "rejectedTokenRoundtrip": 0,
     }
 
@@ -316,6 +320,23 @@ def main() -> None:
             # Gate 3: Strict beat-sum exactness (100% of measures in the system sum to exact time signature!)
             if sm["exactBars"] != sm["totalBars"]:
                 stats["rejectedBeatMismatch"] += 1
+                al_candidates.append({
+                    "page": page_stem,
+                    "system": s_idx,
+                    "totalBars": sm["totalBars"],
+                    "exactBars": sm["exactBars"],
+                    "mismatchBars": sm["totalBars"] - sm["exactBars"],
+                    "notes": sm["totalNotes"],
+                })
+                continue
+
+            # Gate 3b: Visual book-gutter & aspect-ratio hygiene filter (rejects 2-page spine bars!)
+            crop_gray = np.array(crop_im.convert("L"))
+            ch_px, cw_px = crop_gray.shape[:2]
+            gutter_cols = int(np.sum((crop_gray < 100).mean(axis=0) > 0.65))
+            aspect = cw_px / float(max(1, ch_px))
+            if gutter_cols >= 12 or aspect < 3.5 or aspect > 16.0:
+                stats["rejectedGutterOrAspect"] += 1
                 continue
 
             # Gate 4: homr native token parser round-trip + ledger-line limit check
@@ -358,6 +379,12 @@ def main() -> None:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     with open(os.path.join(out_dir, "mining_stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, indent=2)
+    # Save Active Learning uncertainty queue (hardest real staves ranked by mismatch & note density)
+    al_candidates.sort(key=lambda x: (x["mismatchBars"], x["notes"]), reverse=True)
+    with open(os.path.join(out_dir, "active_learning_queue.json"), "w", encoding="utf-8") as f:
+        json.dump({"topUncertainSystems": al_candidates[:80], "totalFlagged": len(al_candidates)}, f, ensure_ascii=False, indent=2)
+    if os.path.isfile(unc_path):
+        shutil.copy2(unc_path, os.path.join(out_dir, "decoder_uncertainty.json"))
 
     with zipfile.ZipFile(args.out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         for root_d, _, files in os.walk(out_dir):

@@ -20,6 +20,7 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 import zipfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -160,7 +161,18 @@ def main() -> None:
             f"    '--ns-oversample', '{args.ns_oversample}',\n"
             f"    '--ss-end-prob', '{args.ss_end_prob}',\n"
             "]\n"
-            "run_stream(cmd)\n"
+            "import shlex\n"
+            "shell_cmd = ' '.join(shlex.quote(c) for c in cmd)\n"
+            "runner = '/content/run_detached_train.sh'\n"
+            "with open(runner, 'w') as rf:\n"
+            "    rf.write('#!/usr/bin/env bash\\n')\n"
+            "    rf.write('set -o pipefail\\n')\n"
+            "    rf.write('rm -f /content/TRAIN_EXIT_CODE.txt\\n')\n"
+            "    rf.write(f'{shell_cmd} > /content/train.log 2>&1\\n')\n"
+            "    rf.write('echo $? > /content/TRAIN_EXIT_CODE.txt\\n')\n"
+            "os.chmod(runner, 0o755)\n"
+            "subprocess.Popen(['nohup', runner], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)\n"
+            "print('DETACHED_TRAIN_LAUNCHED', flush=True)\n"
         )
 
     out_model_dir = os.path.join(MODELS_DIR, f"homr_dombra_{args.version}")
@@ -168,10 +180,58 @@ def main() -> None:
     bundle_local = os.path.join(out_model_dir, f"homr_dombra_{args.version}_bundle.zip")
 
     try:
-        print("\n=== [3/4] Uploading dataset & running v3 Turbo fine-tuning + ONNX export on Colab T4 ===", flush=True)
+        print("\n=== [3/4] Uploading dataset & launching WebSocket-proof detached training on Colab T4 ===", flush=True)
         subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
-        subprocess.run(["colab", "exec", "-s", args.session, "--timeout", str(args.timeout), "-f", launcher_local], check=True)
+        subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "900", "-f", launcher_local], check=True)
+
+        print("[monitor] Detached training running on T4 — polling via 60s kernel heartbeat (keeps Colab alive + immune to WebSocket drops)...", flush=True)
+        t_start = time.time()
+        hb_local = os.path.join(TRAIN_DIR, f"_colab_hb_{args.version}.py")
+        with open(hb_local, "w", encoding="utf-8") as hf:
+            hf.write(
+                "import os\n"
+                "done = os.path.isfile('/content/TRAIN_EXIT_CODE.txt')\n"
+                "rc = open('/content/TRAIN_EXIT_CODE.txt').read().strip() if done else ''\n"
+                "last = ''\n"
+                "if os.path.isfile('/content/train.log'):\n"
+                "    lines = [ln.strip() for ln in open('/content/train.log', errors='replace').read().splitlines() if ln.strip()]\n"
+                "    last = lines[-1] if lines else ''\n"
+                "print(f'HB_STATUS done={int(done)} rc={rc} | {last[:150]}', flush=True)\n"
+            )
+        consec_failures = 0
+        try:
+            while True:
+                time.sleep(60)
+                elapsed = int(time.time() - t_start)
+                if elapsed > args.timeout:
+                    raise TimeoutError(f"Training exceeded timeout of {args.timeout}s")
+                hb = subprocess.run(
+                    ["colab", "exec", "-s", args.session, "--timeout", "60", "-f", hb_local],
+                    capture_output=True, text=True, check=False,
+                )
+                if hb.returncode != 0:
+                    consec_failures += 1
+                    print(f"[{elapsed//60:02d}m{elapsed%60:02d}s] heartbeat warning ({consec_failures}/4): {(hb.stderr or hb.stdout).strip()[-140:]}", flush=True)
+                    if consec_failures >= 4:
+                        raise RuntimeError("Colab session lost after 4 consecutive heartbeat failures.")
+                    continue
+                consec_failures = 0
+                out_lines = [ln.strip() for ln in hb.stdout.splitlines() if "HB_STATUS" in ln]
+                status_ln = out_lines[-1] if out_lines else hb.stdout.strip().splitlines()[-1] if hb.stdout.strip() else ""
+                print(f"[{elapsed//60:02d}m{elapsed%60:02d}s] {status_ln}", flush=True)
+                if "done=1 " in status_ln:
+                    rc_str = status_ln.split("rc=", 1)[1].split()[0]
+                    tmp_log = os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log")
+                    if subprocess.run(["colab", "download", "-s", args.session, "/content/train.log", tmp_log], capture_output=True, check=False).returncode == 0 and os.path.isfile(tmp_log):
+                        tail = open(tmp_log, "r", encoding="utf-8", errors="replace").read().splitlines()[-35:]
+                        print("\n=== COLAB TRAINING LOG TAIL ===\n" + "\n".join(tail), flush=True)
+                    if int(rc_str or "1") != 0:
+                        raise RuntimeError(f"Detached training worker exited with code {rc_str}")
+                    break
+        finally:
+            if os.path.exists(hb_local):
+                os.remove(hb_local)
 
         print(f"\n=== [4/4] Downloading fine-tuned ONNX model bundle -> {out_model_dir} ===", flush=True)
         subprocess.run(["colab", "download", "-s", args.session, "/content/homr_dombra_bundle.zip", bundle_local], check=True)
@@ -182,12 +242,13 @@ def main() -> None:
             print("\n=== FINE-TUNING METRICS ===")
             print(open(metrics_file, "r", encoding="utf-8").read())
     finally:
-        if os.path.exists(launcher_local):
-            os.remove(launcher_local)
+        for p_tmp in (launcher_local, os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log"), os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.rc")):
+            if os.path.exists(p_tmp):
+                os.remove(p_tmp)
         if not args.keep_colab:
             print(f"\nStopping Colab session '{args.session}' (Zero Idle Burn)...", flush=True)
             subprocess.run(["colab", "stop", "-s", args.session], check=False)
-            subprocess.run(["colab", "ls"], check=False)
+            subprocess.run(["colab", "sessions"], check=False)
 
 
 if __name__ == "__main__":

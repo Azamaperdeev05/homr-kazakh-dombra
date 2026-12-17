@@ -1,0 +1,12 @@
+{
+  "pagesTotal": 130,
+  "pagesTranscribed": 125,
+  "pagesAligned": 112,
+  "systemsExamined": 950,
+  "systemsAccepted": 638,
+  "rejectedMisalignedPage": 13,
+  "rejectedBeatMismatch": 180,
+  "rejectedTooShortOrArtifacts": 99,
+  "rejectedGutterOrAspect": 33,
+  "rejectedTokenRoundtrip": 0
+}

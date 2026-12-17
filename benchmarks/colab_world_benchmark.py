@@ -218,10 +218,12 @@ def main() -> None:
     parser.add_argument("--polish-limit", type=int, default=20)
     parser.add_argument("--only-world", action="store_true", help="Run only PRAIG/SMB and polish-scores")
     parser.add_argument("--v4-inference", action="store_true", help="Use v4 inference flags (constrained decoding on all; auto-restore + dombra-mode on Kazakh suites)")
+    parser.add_argument("--beam-size", type=int, default=1, help="Beam width for Beat-Aware Beam Search (v5)")
     args = parser.parse_args()
     mk = args.model_key
-    world_flags = ["--constrained-decoding"] if args.v4_inference else []
-    kazakh_flags = ["--auto-restore", "--constrained-decoding", "--dombra-mode"] if args.v4_inference else []
+    beam_flags = ["--beam-size", str(args.beam_size)] if args.beam_size > 1 else []
+    world_flags = (["--constrained-decoding"] if args.v4_inference else []) + beam_flags
+    kazakh_flags = (["--auto-restore", "--constrained-decoding", "--dombra-mode"] if args.v4_inference else []) + beam_flags
 
     os.chdir(args.homr_root)
     if args.homr_root not in sys.path:

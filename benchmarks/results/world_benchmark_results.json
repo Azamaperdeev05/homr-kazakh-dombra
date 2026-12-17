@@ -998,6 +998,255 @@
           "musicdiffOmrNedPct": 12.95
         },
         "runtimeSec": 297.9
+      },
+      "homr_dombra_v5": {
+        "summaryAll": {
+          "total": 20,
+          "nativeCoverage": 20,
+          "musicdiffCoverage": 20,
+          "nativeNedPct": 19.78,
+          "rhythmNedPct": 6.62,
+          "pitchNedPct": 5.76,
+          "liftNedPct": 5.72,
+          "articulationNedPct": 12.6,
+          "slurNedPct": 9.74,
+          "musicdiffOmrNedPct": 17.26
+        },
+        "samples": [
+          {
+            "id": "0",
+            "ok": true,
+            "nativeNedPct": 21.56,
+            "rhythmNedPct": 10.78,
+            "pitchNedPct": 9.97,
+            "liftNedPct": 9.88,
+            "articulationNedPct": 12.4,
+            "slurNedPct": 15.45,
+            "musicdiffOmrNedPct": 13.37
+          },
+          {
+            "id": "1",
+            "ok": true,
+            "nativeNedPct": 14.13,
+            "rhythmNedPct": 2.33,
+            "pitchNedPct": 1.58,
+            "liftNedPct": 1.58,
+            "articulationNedPct": 5.07,
+            "slurNedPct": 8.56,
+            "musicdiffOmrNedPct": 5.85
+          },
+          {
+            "id": "2",
+            "ok": true,
+            "nativeNedPct": 2.0,
+            "rhythmNedPct": 0.67,
+            "pitchNedPct": 0.67,
+            "liftNedPct": 0.89,
+            "articulationNedPct": 0.22,
+            "slurNedPct": 0.89,
+            "musicdiffOmrNedPct": 7.43
+          },
+          {
+            "id": "3",
+            "ok": true,
+            "nativeNedPct": 11.65,
+            "rhythmNedPct": 0.59,
+            "pitchNedPct": 0.22,
+            "liftNedPct": 0.22,
+            "articulationNedPct": 1.78,
+            "slurNedPct": 9.57,
+            "musicdiffOmrNedPct": 0.86
+          },
+          {
+            "id": "4",
+            "ok": true,
+            "nativeNedPct": 4.25,
+            "rhythmNedPct": 0.85,
+            "pitchNedPct": 1.13,
+            "liftNedPct": 0.85,
+            "articulationNedPct": 0.85,
+            "slurNedPct": 3.4,
+            "musicdiffOmrNedPct": 2.75
+          },
+          {
+            "id": "5",
+            "ok": true,
+            "nativeNedPct": 13.39,
+            "rhythmNedPct": 3.96,
+            "pitchNedPct": 2.56,
+            "liftNedPct": 2.38,
+            "articulationNedPct": 2.82,
+            "slurNedPct": 10.93,
+            "musicdiffOmrNedPct": 22.03
+          },
+          {
+            "id": "6",
+            "ok": true,
+            "nativeNedPct": 11.49,
+            "rhythmNedPct": 5.86,
+            "pitchNedPct": 5.64,
+            "liftNedPct": 5.3,
+            "articulationNedPct": 4.42,
+            "slurNedPct": 8.51,
+            "musicdiffOmrNedPct": 7.48
+          },
+          {
+            "id": "7",
+            "ok": true,
+            "nativeNedPct": 20.51,
+            "rhythmNedPct": 14.13,
+            "pitchNedPct": 13.89,
+            "liftNedPct": 13.41,
+            "articulationNedPct": 15.56,
+            "slurNedPct": 13.97,
+            "musicdiffOmrNedPct": 19.39
+          },
+          {
+            "id": "8",
+            "ok": true,
+            "nativeNedPct": 49.94,
+            "rhythmNedPct": 43.55,
+            "pitchNedPct": 43.55,
+            "liftNedPct": 42.51,
+            "articulationNedPct": 43.79,
+            "slurNedPct": 43.09,
+            "musicdiffOmrNedPct": 45.51
+          },
+          {
+            "id": "9",
+            "ok": true,
+            "nativeNedPct": 12.39,
+            "rhythmNedPct": 4.32,
+            "pitchNedPct": 3.75,
+            "liftNedPct": 3.52,
+            "articulationNedPct": 3.18,
+            "slurNedPct": 10.68,
+            "musicdiffOmrNedPct": 5.67
+          },
+          {
+            "id": "10",
+            "ok": true,
+            "nativeNedPct": 20.52,
+            "rhythmNedPct": 9.44,
+            "pitchNedPct": 7.8,
+            "liftNedPct": 5.68,
+            "articulationNedPct": 5.59,
+            "slurNedPct": 14.64,
+            "musicdiffOmrNedPct": 45.44
+          },
+          {
+            "id": "11",
+            "ok": true,
+            "nativeNedPct": 7.79,
+            "rhythmNedPct": 1.78,
+            "pitchNedPct": 1.58,
+            "liftNedPct": 1.58,
+            "articulationNedPct": 3.35,
+            "slurNedPct": 5.23,
+            "musicdiffOmrNedPct": 1.76
+          },
+          {
+            "id": "12",
+            "ok": true,
+            "nativeNedPct": 11.77,
+            "rhythmNedPct": 3.9,
+            "pitchNedPct": 3.22,
+            "liftNedPct": 2.96,
+            "articulationNedPct": 6.94,
+            "slurNedPct": 5.25,
+            "musicdiffOmrNedPct": 6.54
+          },
+          {
+            "id": "13",
+            "ok": true,
+            "nativeNedPct": 26.28,
+            "rhythmNedPct": 4.04,
+            "pitchNedPct": 1.64,
+            "liftNedPct": 2.79,
+            "articulationNedPct": 15.3,
+            "slurNedPct": 9.72,
+            "musicdiffOmrNedPct": 20.49
+          },
+          {
+            "id": "14",
+            "ok": true,
+            "nativeNedPct": 27.97,
+            "rhythmNedPct": 3.04,
+            "pitchNedPct": 2.02,
+            "liftNedPct": 2.94,
+            "articulationNedPct": 20.52,
+            "slurNedPct": 7.36,
+            "musicdiffOmrNedPct": 25.74
+          },
+          {
+            "id": "15",
+            "ok": true,
+            "nativeNedPct": 30.99,
+            "rhythmNedPct": 5.61,
+            "pitchNedPct": 2.76,
+            "liftNedPct": 3.1,
+            "articulationNedPct": 24.71,
+            "slurNedPct": 5.53,
+            "musicdiffOmrNedPct": 26.33
+          },
+          {
+            "id": "16",
+            "ok": true,
+            "nativeNedPct": 21.93,
+            "rhythmNedPct": 5.75,
+            "pitchNedPct": 4.98,
+            "liftNedPct": 4.79,
+            "articulationNedPct": 15.52,
+            "slurNedPct": 6.03,
+            "musicdiffOmrNedPct": 19.31
+          },
+          {
+            "id": "17",
+            "ok": true,
+            "nativeNedPct": 26.91,
+            "rhythmNedPct": 4.34,
+            "pitchNedPct": 3.21,
+            "liftNedPct": 3.49,
+            "articulationNedPct": 21.72,
+            "slurNedPct": 4.82,
+            "musicdiffOmrNedPct": 22.0
+          },
+          {
+            "id": "18",
+            "ok": true,
+            "nativeNedPct": 28.48,
+            "rhythmNedPct": 2.0,
+            "pitchNedPct": 1.55,
+            "liftNedPct": 2.18,
+            "articulationNedPct": 23.29,
+            "slurNedPct": 5.19,
+            "musicdiffOmrNedPct": 22.69
+          },
+          {
+            "id": "19",
+            "ok": true,
+            "nativeNedPct": 31.71,
+            "rhythmNedPct": 5.55,
+            "pitchNedPct": 3.45,
+            "liftNedPct": 4.29,
+            "articulationNedPct": 24.89,
+            "slurNedPct": 5.97,
+            "musicdiffOmrNedPct": 24.58
+          }
+        ],
+        "summaryFirst10": {
+          "total": 10,
+          "nativeCoverage": 10,
+          "musicdiffCoverage": 10,
+          "nativeNedPct": 16.13,
+          "rhythmNedPct": 8.7,
+          "pitchNedPct": 8.3,
+          "liftNedPct": 8.05,
+          "articulationNedPct": 9.01,
+          "slurNedPct": 12.51,
+          "musicdiffOmrNedPct": 13.03
+        },
+        "runtimeSec": 293.8
       }
     },
     "polish_scores": {
@@ -1997,6 +2246,255 @@
           "musicdiffOmrNedPct": 25.12
         },
         "runtimeSec": 208.1
+      },
+      "homr_dombra_v5": {
+        "summaryAll": {
+          "total": 20,
+          "nativeCoverage": 20,
+          "musicdiffCoverage": 20,
+          "nativeNedPct": 11.38,
+          "rhythmNedPct": 6.38,
+          "pitchNedPct": 4.71,
+          "liftNedPct": 4.19,
+          "articulationNedPct": 4.49,
+          "slurNedPct": 7.0,
+          "musicdiffOmrNedPct": 18.59
+        },
+        "samples": [
+          {
+            "id": "0",
+            "ok": true,
+            "nativeNedPct": 4.6,
+            "rhythmNedPct": 1.45,
+            "pitchNedPct": 1.29,
+            "liftNedPct": 1.45,
+            "articulationNedPct": 2.26,
+            "slurNedPct": 3.55,
+            "musicdiffOmrNedPct": 2.81
+          },
+          {
+            "id": "1",
+            "ok": true,
+            "nativeNedPct": 10.93,
+            "rhythmNedPct": 4.64,
+            "pitchNedPct": 3.4,
+            "liftNedPct": 3.51,
+            "articulationNedPct": 3.2,
+            "slurNedPct": 8.25,
+            "musicdiffOmrNedPct": 19.49
+          },
+          {
+            "id": "2",
+            "ok": true,
+            "nativeNedPct": 28.04,
+            "rhythmNedPct": 23.7,
+            "pitchNedPct": 13.26,
+            "liftNedPct": 8.91,
+            "articulationNedPct": 5.98,
+            "slurNedPct": 9.78,
+            "musicdiffOmrNedPct": 57.79
+          },
+          {
+            "id": "3",
+            "ok": true,
+            "nativeNedPct": 5.88,
+            "rhythmNedPct": 1.25,
+            "pitchNedPct": 0.5,
+            "liftNedPct": 0.5,
+            "articulationNedPct": 0.25,
+            "slurNedPct": 4.88,
+            "musicdiffOmrNedPct": 7.69
+          },
+          {
+            "id": "4",
+            "ok": true,
+            "nativeNedPct": 8.73,
+            "rhythmNedPct": 2.31,
+            "pitchNedPct": 4.81,
+            "liftNedPct": 2.61,
+            "articulationNedPct": 2.01,
+            "slurNedPct": 4.71,
+            "musicdiffOmrNedPct": 25.27
+          },
+          {
+            "id": "5",
+            "ok": true,
+            "nativeNedPct": 2.13,
+            "rhythmNedPct": 1.07,
+            "pitchNedPct": 0.91,
+            "liftNedPct": 0.76,
+            "articulationNedPct": 1.52,
+            "slurNedPct": 0.91,
+            "musicdiffOmrNedPct": 5.54
+          },
+          {
+            "id": "6",
+            "ok": true,
+            "nativeNedPct": 7.0,
+            "rhythmNedPct": 0.97,
+            "pitchNedPct": 2.85,
+            "liftNedPct": 1.3,
+            "articulationNedPct": 0.91,
+            "slurNedPct": 4.73,
+            "musicdiffOmrNedPct": 10.85
+          },
+          {
+            "id": "7",
+            "ok": true,
+            "nativeNedPct": 3.48,
+            "rhythmNedPct": 1.92,
+            "pitchNedPct": 0.35,
+            "liftNedPct": 0.35,
+            "articulationNedPct": 0.7,
+            "slurNedPct": 1.74,
+            "musicdiffOmrNedPct": 10.58
+          },
+          {
+            "id": "8",
+            "ok": true,
+            "nativeNedPct": 35.45,
+            "rhythmNedPct": 29.43,
+            "pitchNedPct": 7.8,
+            "liftNedPct": 8.46,
+            "articulationNedPct": 6.02,
+            "slurNedPct": 13.33,
+            "musicdiffOmrNedPct": 79.69
+          },
+          {
+            "id": "9",
+            "ok": true,
+            "nativeNedPct": 18.29,
+            "rhythmNedPct": 9.98,
+            "pitchNedPct": 8.09,
+            "liftNedPct": 8.16,
+            "articulationNedPct": 8.01,
+            "slurNedPct": 14.06,
+            "musicdiffOmrNedPct": 26.27
+          },
+          {
+            "id": "10",
+            "ok": true,
+            "nativeNedPct": 4.13,
+            "rhythmNedPct": 0.99,
+            "pitchNedPct": 0.5,
+            "liftNedPct": 0.33,
+            "articulationNedPct": 1.32,
+            "slurNedPct": 2.15,
+            "musicdiffOmrNedPct": 4.93
+          },
+          {
+            "id": "11",
+            "ok": true,
+            "nativeNedPct": 6.88,
+            "rhythmNedPct": 3.51,
+            "pitchNedPct": 3.66,
+            "liftNedPct": 3.22,
+            "articulationNedPct": 3.51,
+            "slurNedPct": 5.12,
+            "musicdiffOmrNedPct": 9.83
+          },
+          {
+            "id": "12",
+            "ok": true,
+            "nativeNedPct": 16.07,
+            "rhythmNedPct": 13.29,
+            "pitchNedPct": 13.14,
+            "liftNedPct": 12.67,
+            "articulationNedPct": 12.83,
+            "slurNedPct": 14.68,
+            "musicdiffOmrNedPct": 20.19
+          },
+          {
+            "id": "13",
+            "ok": true,
+            "nativeNedPct": 6.84,
+            "rhythmNedPct": 1.03,
+            "pitchNedPct": 0.96,
+            "liftNedPct": 1.03,
+            "articulationNedPct": 0.75,
+            "slurNedPct": 5.47,
+            "musicdiffOmrNedPct": 5.78
+          },
+          {
+            "id": "14",
+            "ok": true,
+            "nativeNedPct": 23.1,
+            "rhythmNedPct": 18.83,
+            "pitchNedPct": 18.83,
+            "liftNedPct": 18.39,
+            "articulationNedPct": 16.76,
+            "slurNedPct": 19.52,
+            "musicdiffOmrNedPct": 24.22
+          },
+          {
+            "id": "15",
+            "ok": true,
+            "nativeNedPct": 3.19,
+            "rhythmNedPct": 0.49,
+            "pitchNedPct": 0.61,
+            "liftNedPct": 1.23,
+            "articulationNedPct": 1.11,
+            "slurNedPct": 1.97,
+            "musicdiffOmrNedPct": 7.61
+          },
+          {
+            "id": "16",
+            "ok": true,
+            "nativeNedPct": 7.21,
+            "rhythmNedPct": 3.91,
+            "pitchNedPct": 4.53,
+            "liftNedPct": 4.14,
+            "articulationNedPct": 3.99,
+            "slurNedPct": 5.68,
+            "musicdiffOmrNedPct": 11.52
+          },
+          {
+            "id": "17",
+            "ok": true,
+            "nativeNedPct": 14.36,
+            "rhythmNedPct": 1.65,
+            "pitchNedPct": 1.86,
+            "liftNedPct": 0.83,
+            "articulationNedPct": 8.78,
+            "slurNedPct": 6.61,
+            "musicdiffOmrNedPct": 18.56
+          },
+          {
+            "id": "18",
+            "ok": true,
+            "nativeNedPct": 6.06,
+            "rhythmNedPct": 2.26,
+            "pitchNedPct": 1.78,
+            "liftNedPct": 1.78,
+            "articulationNedPct": 2.02,
+            "slurNedPct": 4.99,
+            "musicdiffOmrNedPct": 5.38
+          },
+          {
+            "id": "19",
+            "ok": true,
+            "nativeNedPct": 15.33,
+            "rhythmNedPct": 5.01,
+            "pitchNedPct": 5.01,
+            "liftNedPct": 4.15,
+            "articulationNedPct": 7.88,
+            "slurNedPct": 7.88,
+            "musicdiffOmrNedPct": 17.71
+          }
+        ],
+        "summaryFirst10": {
+          "total": 10,
+          "nativeCoverage": 10,
+          "musicdiffCoverage": 10,
+          "nativeNedPct": 12.45,
+          "rhythmNedPct": 7.67,
+          "pitchNedPct": 4.33,
+          "liftNedPct": 3.6,
+          "articulationNedPct": 3.09,
+          "slurNedPct": 6.59,
+          "musicdiffOmrNedPct": 24.6
+        },
+        "runtimeSec": 205.9
       }
     },
     "kazakh_qosalqa_gold": {
@@ -2648,6 +3146,168 @@
             "predCount": 963
           }
         }
+      },
+      "homr_dombra_v5_raw": {
+        "gtAudit": {
+          "measures": 99,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 0,
+          "timeSignatures": 29,
+          "keySignatures": 2,
+          "notes": 967,
+          "chords": 246,
+          "rests": 1
+        },
+        "predAudit": {
+          "measures": 99,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 0,
+          "timeSignatures": 29,
+          "keySignatures": 2,
+          "notes": 965,
+          "chords": 261,
+          "rests": 1
+        },
+        "musicdiff": {
+          "default": {
+            "omrNedPct": 8.73,
+            "editDistance": 596,
+            "syntaxFixes": 0,
+            "gtSymbols": 3445,
+            "predSymbols": 3381
+          },
+          "notesAndRests": {
+            "omrNedPct": 8.07,
+            "editDistance": 535,
+            "syntaxFixes": 0,
+            "gtSymbols": 3341,
+            "predSymbols": 3288
+          }
+        },
+        "ser": {
+          "serPct": 10.32,
+          "symNedPct": 5.21,
+          "editDistance": 88,
+          "gtTokens": 853,
+          "predTokens": 836
+        },
+        "noteF1": {
+          "exactPitchRhythm": {
+            "precision": 92.12,
+            "recall": 91.93,
+            "f1": 92.03,
+            "tp": 889,
+            "gtCount": 967,
+            "predCount": 965
+          },
+          "pitchInMeasure": {
+            "precision": 99.79,
+            "recall": 99.59,
+            "f1": 99.69,
+            "tp": 963,
+            "gtCount": 967,
+            "predCount": 965
+          },
+          "rhythmInMeasure": {
+            "precision": 92.85,
+            "recall": 92.66,
+            "f1": 92.75,
+            "tp": 896,
+            "gtCount": 967,
+            "predCount": 965
+          }
+        }
+      },
+      "homr_dombra_v5_postprocessed": {
+        "gtAudit": {
+          "measures": 99,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 0,
+          "timeSignatures": 29,
+          "keySignatures": 2,
+          "notes": 967,
+          "chords": 246,
+          "rests": 1
+        },
+        "predAudit": {
+          "measures": 99,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 0,
+          "timeSignatures": 29,
+          "keySignatures": 2,
+          "notes": 965,
+          "chords": 261,
+          "rests": 1
+        },
+        "musicdiff": {
+          "default": {
+            "omrNedPct": 7.87,
+            "editDistance": 540,
+            "syntaxFixes": 0,
+            "gtSymbols": 3445,
+            "predSymbols": 3417
+          },
+          "notesAndRests": {
+            "omrNedPct": 7.13,
+            "editDistance": 475,
+            "syntaxFixes": 0,
+            "gtSymbols": 3341,
+            "predSymbols": 3324
+          }
+        },
+        "ser": {
+          "serPct": 8.91,
+          "symNedPct": 4.5,
+          "editDistance": 76,
+          "gtTokens": 853,
+          "predTokens": 836
+        },
+        "noteF1": {
+          "exactPitchRhythm": {
+            "precision": 93.37,
+            "recall": 93.17,
+            "f1": 93.27,
+            "tp": 901,
+            "gtCount": 967,
+            "predCount": 965
+          },
+          "pitchInMeasure": {
+            "precision": 99.79,
+            "recall": 99.59,
+            "f1": 99.69,
+            "tp": 963,
+            "gtCount": 967,
+            "predCount": 965
+          },
+          "rhythmInMeasure": {
+            "precision": 94.3,
+            "recall": 94.11,
+            "f1": 94.2,
+            "tp": 910,
+            "gtCount": 967,
+            "predCount": 965
+          }
+        }
       }
     },
     "kazakh_unseen_real_pdfs": {
@@ -2794,6 +3454,45 @@
           "rests": 3
         },
         "homr_dombra_v4_postprocessLog": {
+          "removed_clefs": 0,
+          "restored_clef_notes": 0,
+          "removed_stray_rests": 0,
+          "fixed_3_8_overflows": 0,
+          "fixed_tuplets": 0,
+          "normalized_stems": 0,
+          "details": []
+        },
+        "homr_dombra_v5_raw": {
+          "measures": 85,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 0,
+          "timeSignatures": 7,
+          "keySignatures": 3,
+          "notes": 1472,
+          "chords": 733,
+          "rests": 2
+        },
+        "homr_dombra_v5_postprocessed": {
+          "measures": 85,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 0,
+          "timeSignatures": 7,
+          "keySignatures": 3,
+          "notes": 1472,
+          "chords": 733,
+          "rests": 2
+        },
+        "homr_dombra_v5_postprocessLog": {
           "removed_clefs": 0,
           "restored_clef_notes": 0,
           "removed_stray_rests": 0,
@@ -2990,6 +3689,59 @@
             "m.83: removed rest-only stray voice v2",
             "m.84: removed rest-only stray voice v2",
             "m.85: removed rest-only stray voice v2",
+            "m.35: restored missing 3/2 triplet on beat 1 of 2/4",
+            "m.52: restored missing 3/2 triplet on beat 1 of 2/4",
+            "m.70: restored missing 3/2 triplet on beat 1 of 2/4",
+            "m.73: restored missing 3/2 triplet on beat 1 of 2/4"
+          ]
+        },
+        "homr_dombra_v5_raw": {
+          "measures": 84,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 1,
+          "timeSignatures": 55,
+          "keySignatures": 4,
+          "notes": 599,
+          "chords": 120,
+          "rests": 19
+        },
+        "homr_dombra_v5_postprocessed": {
+          "measures": 84,
+          "clefs": {
+            "G2": 1
+          },
+          "spuriousClefs": 0,
+          "spuriousF4": 0,
+          "spuriousC3": 0,
+          "multiStaffTags": 0,
+          "timeSignatures": 55,
+          "keySignatures": 4,
+          "notes": 599,
+          "chords": 120,
+          "rests": 10
+        },
+        "homr_dombra_v5_postprocessLog": {
+          "removed_clefs": 0,
+          "restored_clef_notes": 0,
+          "removed_stray_rests": 9,
+          "fixed_3_8_overflows": 0,
+          "fixed_tuplets": 4,
+          "normalized_stems": 0,
+          "details": [
+            "m.76: removed rest-only stray voice v5",
+            "m.77: removed rest-only stray voice v5",
+            "m.78: removed rest-only stray voice v5",
+            "m.79: removed rest-only stray voice v5",
+            "m.80: removed rest-only stray voice v5",
+            "m.81: removed rest-only stray voice v5",
+            "m.82: removed rest-only stray voice v5",
+            "m.83: removed rest-only stray voice v5",
+            "m.84: removed rest-only stray voice v5",
             "m.35: restored missing 3/2 triplet on beat 1 of 2/4",
             "m.52: restored missing 3/2 triplet on beat 1 of 2/4",
             "m.70: restored missing 3/2 triplet on beat 1 of 2/4",
@@ -3516,11 +4268,160 @@
             "spuriousClefsTotal": 0
           }
         }
+      },
+      "homr_dombra_v5_raw": {
+        "overall": {
+          "total": 30,
+          "coverage": 30,
+          "omrNedPct": 3.04,
+          "notesNedPct": 2.84,
+          "serPct": 3.27,
+          "noteF1Pct": 97.75,
+          "pitchF1Pct": 99.67,
+          "spuriousClefsTotal": 0
+        },
+        "byProfile": {
+          "broken_toner_faded": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 5.37,
+            "notesNedPct": 5.38,
+            "serPct": 4.53,
+            "noteF1Pct": 94.8,
+            "pitchF1Pct": 99.65,
+            "spuriousClefsTotal": 0
+          },
+          "clean_digital": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 1.51,
+            "notesNedPct": 1.38,
+            "serPct": 1.11,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          },
+          "harsh_1bit_inkbleed": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 0.87,
+            "notesNedPct": 0.33,
+            "serPct": 2.11,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          },
+          "low_res_photocopy": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 0.29,
+            "notesNedPct": 0.0,
+            "serPct": 1.05,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          },
+          "soft_scan": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 2.7,
+            "notesNedPct": 2.55,
+            "serPct": 4.65,
+            "noteF1Pct": 98.38,
+            "pitchF1Pct": 98.38,
+            "spuriousClefsTotal": 0
+          },
+          "thick_press": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 7.51,
+            "notesNedPct": 7.4,
+            "serPct": 6.19,
+            "noteF1Pct": 93.33,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          }
+        }
+      },
+      "homr_dombra_v5_postprocessed": {
+        "overall": {
+          "total": 30,
+          "coverage": 30,
+          "omrNedPct": 2.71,
+          "notesNedPct": 2.5,
+          "serPct": 3.27,
+          "noteF1Pct": 97.75,
+          "pitchF1Pct": 99.67,
+          "spuriousClefsTotal": 0
+        },
+        "byProfile": {
+          "broken_toner_faded": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 5.15,
+            "notesNedPct": 5.15,
+            "serPct": 4.53,
+            "noteF1Pct": 94.8,
+            "pitchF1Pct": 99.65,
+            "spuriousClefsTotal": 0
+          },
+          "clean_digital": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 0.54,
+            "notesNedPct": 0.39,
+            "serPct": 1.11,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          },
+          "harsh_1bit_inkbleed": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 0.54,
+            "notesNedPct": 0.0,
+            "serPct": 2.11,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          },
+          "low_res_photocopy": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 0.29,
+            "notesNedPct": 0.0,
+            "serPct": 1.05,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          },
+          "soft_scan": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 2.2,
+            "notesNedPct": 2.04,
+            "serPct": 4.65,
+            "noteF1Pct": 98.38,
+            "pitchF1Pct": 98.38,
+            "spuriousClefsTotal": 0
+          },
+          "thick_press": {
+            "total": 5,
+            "coverage": 5,
+            "omrNedPct": 7.51,
+            "notesNedPct": 7.4,
+            "serPct": 6.19,
+            "noteF1Pct": 93.33,
+            "pitchF1Pct": 100.0,
+            "spuriousClefsTotal": 0
+          }
+        }
       }
     }
   },
   "finishedAt": "2026-12-16 17:41:08",
   "worldBenchFinishedAt": "2026-12-16 18:02:22",
   "homr_dombra_v3BenchFinishedAt": "2026-12-16 19:05:17",
-  "homr_dombra_v4BenchFinishedAt": "2026-12-16 21:46:40"
+  "homr_dombra_v4BenchFinishedAt": "2026-12-16 21:46:40",
+  "homr_dombra_v5BenchFinishedAt": "2026-12-17 10:03:31"
 }

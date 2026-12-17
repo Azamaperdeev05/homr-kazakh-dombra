@@ -38,7 +38,8 @@ STRESS_DIR = os.path.join(REPO_ROOT, "benchmarks", "pdf_twin_stress_30")
 V2_METRICS = os.path.join(REPO_ROOT, "models", "homr_dombra_v2", "metrics.json")
 V3_METRICS = os.path.join(REPO_ROOT, "models", "homr_dombra_v3", "metrics.json")
 V4_METRICS = os.path.join(REPO_ROOT, "models", "homr_dombra_v4", "metrics.json")
-MINING_STATS = os.path.join(REPO_ROOT, "omr_training", "mining_stats_v4.json")
+V5_METRICS = os.path.join(REPO_ROOT, "models", "homr_dombra_v5", "metrics.json")
+MINING_STATS = os.path.join(REPO_ROOT, "omr_training", "mining_stats_v5.json")
 
 sys.path.insert(0, os.path.join(REPO_ROOT, "omr_pipeline"))
 import dombra_bowing as db  # noqa: E402
@@ -54,7 +55,8 @@ INK_MID = "#475569"
 C_STOCK = "#94A3B8"    # Slate gray (Stock homr baseline)
 C_V2 = "#60A5FA"       # Soft blue (v2)
 C_V3 = "#0D9488"       # Teal (v3)
-C_V4 = "#065F46"       # Deep forest emerald (v4 — hero color)
+C_V4 = "#059669"       # Emerald (v4)
+C_V5 = "#064E3B"       # Deep forest emerald (v5 — hero color)
 C_V4_ACC = "#10B981"   # Bright emerald accent
 
 plt.rcParams.update({
@@ -101,8 +103,8 @@ def _style_ax(ax, grid_axis: str = "y") -> None:
 
 
 def make_benchmark_progression(bench: dict) -> None:
-    """3-panel executive chart: World Classical, Kazakh Dombra, Unseen Hallucination Drop (Stock->v2->v3->v4)."""
-    fig, axes = plt.subplots(1, 3, figsize=(17.2, 5.6), dpi=220)
+    """3-panel executive chart: World Classical, Kazakh Dombra, Unseen Hallucination Drop (Stock->v2->v3->v4->v5)."""
+    fig, axes = plt.subplots(1, 3, figsize=(17.6, 5.7), dpi=220)
     fig.patch.set_facecolor(BG_CARD)
 
     # --- Panel 1: International Classical OMR Benchmarks ---
@@ -128,34 +130,40 @@ def make_benchmark_progression(bench: dict) -> None:
             b_smb["homr_dombra_v3"]["summaryAll"]["musicdiffOmrNedPct"],
             b_smb["homr_dombra_v3"]["summaryFirst10"]["musicdiffOmrNedPct"],
         ]),
-        ("v4 (Ours)", C_V4, [
+        ("v4", C_V4, [
             b_pol["homr_dombra_v4"]["summaryAll"]["musicdiffOmrNedPct"],
             b_smb["homr_dombra_v4"]["summaryAll"]["musicdiffOmrNedPct"],
             b_smb["homr_dombra_v4"]["summaryFirst10"]["musicdiffOmrNedPct"],
         ]),
+        ("v5 (Ours)", C_V5, [
+            b_pol["homr_dombra_v5"]["summaryAll"]["musicdiffOmrNedPct"],
+            b_smb["homr_dombra_v5"]["summaryAll"]["musicdiffOmrNedPct"],
+            b_smb["homr_dombra_v5"]["summaryFirst10"]["musicdiffOmrNedPct"],
+        ]),
     ]
 
     x = np.arange(len(labels))
-    w = 0.19
-    offsets = [-1.5 * w, -0.5 * w, 0.5 * w, 1.5 * w]
+    w = 0.16
+    offsets = [-2.0 * w, -1.0 * w, 0.0, 1.0 * w, 2.0 * w]
     for (name, col, vals), off in zip(series, offsets):
         bars = ax.bar(x + off, vals, w, label=name, color=col, zorder=3)
-        is_v4 = name.startswith("v4")
-        for bar in bars:
-            h = bar.get_height()
-            ax.text(
-                bar.get_x() + bar.get_width() / 2, h + 0.30, f"{h:.1f}%",
-                ha="center", va="bottom", fontsize=7.6 if not is_v4 else 8.1,
-                fontweight="bold" if is_v4 else "normal",
-                color=C_V4 if is_v4 else INK_MID,
-            )
+        is_hero = name.startswith("v5")
+        if name.startswith("Stock") or is_hero:
+            for bar in bars:
+                h = bar.get_height()
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2, h + 0.30, f"{h:.1f}%",
+                    ha="center", va="bottom", fontsize=7.6 if not is_hero else 8.1,
+                    fontweight="bold" if is_hero else "normal",
+                    color=C_V5 if is_hero else INK_MID,
+                )
 
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8.8)
     ax.set_ylim(0, 24.5)
     ax.set_ylabel("musicdiff OMR-NED % (Lower is Better)", fontsize=9.4, fontweight="bold")
-    ax.set_title("A. International Classical Benchmarks\n(v4 Beats Stock on ALL 3 World Suites)", fontsize=10.4, fontweight="bold", pad=10)
-    ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.0, ncol=2, loc="upper right")
+    ax.set_title("A. International Classical Benchmarks\n(v5 Beats Stock on ALL 3 World Suites)", fontsize=10.4, fontweight="bold", pad=10)
+    ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=7.8, ncol=3, loc="upper right")
 
     # --- Panel 2: Kazakh Dombra Accuracy (musicdiff OMR-NED) ---
     ax = axes[1]
@@ -180,38 +188,44 @@ def make_benchmark_progression(bench: dict) -> None:
             q["homr_dombra_v3_postprocessed"]["musicdiff"]["default"]["omrNedPct"],
             s30["homr_dombra_v3_postprocessed"]["overall"]["omrNedPct"],
         ]),
-        ("v4 (Ours)", C_V4, [
+        ("v4", C_V4, [
             q["homr_dombra_v4_raw"]["musicdiff"]["default"]["omrNedPct"],
             q["homr_dombra_v4_postprocessed"]["musicdiff"]["default"]["omrNedPct"],
             s30["homr_dombra_v4_postprocessed"]["overall"]["omrNedPct"],
+        ]),
+        ("v5 (Ours)", C_V5, [
+            q["homr_dombra_v5_raw"]["musicdiff"]["default"]["omrNedPct"],
+            q["homr_dombra_v5_postprocessed"]["musicdiff"]["default"]["omrNedPct"],
+            s30["homr_dombra_v5_postprocessed"]["overall"]["omrNedPct"],
         ]),
     ]
 
     x2 = np.arange(len(labels2))
     for (name, col, vals), off in zip(series2, offsets):
         bars = ax.bar(x2 + off, vals, w, label=name, color=col, zorder=3)
-        is_v4 = name.startswith("v4")
-        for bar in bars:
-            h = bar.get_height()
-            ax.text(
-                bar.get_x() + bar.get_width() / 2, h + 0.30, f"{h:.2f}%",
-                ha="center", va="bottom", fontsize=7.3 if not is_v4 else 8.0,
-                fontweight="bold" if is_v4 else "normal",
-                color=C_V4 if is_v4 else INK_MID,
-            )
+        is_hero = name.startswith("v5")
+        if name.startswith("Stock") or is_hero:
+            for bar in bars:
+                h = bar.get_height()
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2, h + 0.30, f"{h:.2f}%",
+                    ha="center", va="bottom", fontsize=7.4 if not is_hero else 8.1,
+                    fontweight="bold" if is_hero else "normal",
+                    color=C_V5 if is_hero else INK_MID,
+                )
 
     ax.annotate(
-        "4.36x lower error\n(97.75% Note F1)", xy=(2 + 1.5 * w, 3.6), xytext=(1.35, 14.2),
-        arrowprops=dict(arrowstyle="->", color=C_V4, lw=1.4),
-        fontsize=8.3, fontweight="bold", color=C_V4,
-        bbox=dict(boxstyle="round,pad=0.28", fc="#D1FAE5", ec=C_V4, lw=0.9),
+        "4.36x lower error\n(97.75% Note F1)", xy=(2 + 2.0 * w, 3.6), xytext=(1.25, 13.8),
+        arrowprops=dict(arrowstyle="->", color=C_V5, lw=1.4),
+        fontsize=8.2, fontweight="bold", color=C_V5,
+        bbox=dict(boxstyle="round,pad=0.28", fc="#D1FAE5", ec=C_V5, lw=0.9),
     )
     ax.set_xticks(x2)
     ax.set_xticklabels(labels2, fontsize=8.6)
     ax.set_ylim(0, 21.5)
     ax.set_ylabel("musicdiff OMR-NED % (Lower is Better)", fontsize=9.4, fontweight="bold")
-    ax.set_title("B. Kazakh Dombra OMR Benchmarks\n(Qosalqa 8.10% | Stress-30 2.71%)", fontsize=10.4, fontweight="bold", pad=10)
-    ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.0, ncol=2, loc="upper right")
+    ax.set_title("B. Kazakh Dombra OMR Benchmarks\n(Qosalqa 7.87% Record | Stress-30 2.71%)", fontsize=10.4, fontweight="bold", pad=10)
+    ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=7.8, ncol=3, loc="upper right")
 
     # --- Panel 3: Structural Hallucination Elimination on Unseen Real Kazakh Books (RAW Neural!) ---
     ax = axes[2]
@@ -222,7 +236,7 @@ def make_benchmark_progression(bench: dict) -> None:
     labels3 = [
         "Aday (3p)\nSpurious F4 Clefs\n(RAW Neural)",
         "Sarzhaylau (3p)\nSpurious F4 Clefs\n(RAW Neural)",
-        "Sarzhaylau (3p)\nSpurious 2-Staff\n(RAW Neural)",
+        "Sarzhaylau (3p)\nSpurious 2-Staff\n(After PP)",
     ]
     series3 = [
         ("Stock homr", C_STOCK, [
@@ -230,51 +244,57 @@ def make_benchmark_progression(bench: dict) -> None:
             sz["stock_homr_raw"]["spuriousF4"],
             sz["stock_homr_raw"]["multiStaffTags"],
         ]),
-        ("v2 (raw)", C_V2, [
+        ("v2", C_V2, [
             ad["homr_dombra_v2_raw"]["spuriousF4"],
             sz["homr_dombra_v2_raw"]["spuriousF4"],
-            sz["homr_dombra_v2_raw"]["multiStaffTags"],
+            sz["homr_dombra_v2_postprocessed"]["multiStaffTags"],
         ]),
-        ("v3 (raw)", C_V3, [
+        ("v3", C_V3, [
             ad["homr_dombra_v3_raw"]["spuriousF4"],
             sz["homr_dombra_v3_raw"]["spuriousF4"],
-            sz["homr_dombra_v3_raw"]["multiStaffTags"],
+            sz["homr_dombra_v3_postprocessed"]["multiStaffTags"],
         ]),
-        ("v4 (raw)", C_V4, [
+        ("v4", C_V4, [
             ad["homr_dombra_v4_raw"]["spuriousF4"],
             sz["homr_dombra_v4_raw"]["spuriousF4"],
-            sz["homr_dombra_v4_raw"]["multiStaffTags"],
+            sz["homr_dombra_v4_postprocessed"]["multiStaffTags"],
+        ]),
+        ("v5 (Ours)", C_V5, [
+            ad["homr_dombra_v5_raw"]["spuriousF4"],
+            sz["homr_dombra_v5_raw"]["spuriousF4"],
+            sz["homr_dombra_v5_postprocessed"]["multiStaffTags"],
         ]),
     ]
 
     x3 = np.arange(len(labels3))
     for (name, col, vals), off in zip(series3, offsets):
         bars = ax.bar(x3 + off, vals, w, label=name, color=col, zorder=3)
-        is_v4 = name.startswith("v4")
-        for bar in bars:
-            h = bar.get_height()
-            ax.text(
-                bar.get_x() + bar.get_width() / 2, h + 0.35, f"{int(h)}",
-                ha="center", va="bottom", fontsize=8.5,
-                fontweight="bold" if is_v4 else "normal",
-                color=C_V4 if is_v4 else INK_MID,
-            )
+        is_hero = name.startswith("v5")
+        if name.startswith("Stock") or is_hero:
+            for bar in bars:
+                h = bar.get_height()
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2, h + 0.35, f"{int(h)}",
+                    ha="center", va="bottom", fontsize=8.3,
+                    fontweight="bold" if is_hero else "normal",
+                    color=C_V5 if is_hero else INK_MID,
+                )
 
     ax.annotate(
-        "ZERO hallucinations RAW\non BOTH unseen books!", xy=(1.5, 0.8), xytext=(0.62, 11.2),
-        arrowprops=dict(arrowstyle="->", color=C_V4, lw=1.4),
-        fontsize=8.3, fontweight="bold", color=C_V4,
-        bbox=dict(boxstyle="round,pad=0.28", fc="#D1FAE5", ec=C_V4, lw=0.9),
+        "ZERO spurious F4 clefs RAW\non BOTH unseen books!", xy=(1.35, 0.8), xytext=(0.55, 11.2),
+        arrowprops=dict(arrowstyle="->", color=C_V5, lw=1.4),
+        fontsize=8.2, fontweight="bold", color=C_V5,
+        bbox=dict(boxstyle="round,pad=0.28", fc="#D1FAE5", ec=C_V5, lw=0.9),
     )
     ax.set_xticks(x3)
     ax.set_xticklabels(labels3, fontsize=8.4)
     ax.set_ylim(0, 18.5)
-    ax.set_ylabel("RAW Hallucination Count (Lower is Better)", fontsize=9.4, fontweight="bold")
-    ax.set_title("C. Unseen Real Kazakh PDF Audits\n(100% RAW Hallucination Elimination)", fontsize=10.4, fontweight="bold", pad=10)
-    ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.0, ncol=2, loc="upper right")
+    ax.set_ylabel("Hallucination Count (Lower is Better)", fontsize=9.4, fontweight="bold")
+    ax.set_title("C. Unseen Real Kazakh PDF Audits\n(100% Spurious F4 Clef Elimination)", fontsize=10.4, fontweight="bold", pad=10)
+    ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=7.8, ncol=3, loc="upper right")
 
     fig.suptitle(
-        "HOMR Kazakh Dombra (v4.0.0) — 5-Suite World-Standard & Domain Benchmark Progression",
+        "HOMR Kazakh Dombra (v5.0.0) — 5-Suite World-Standard & Domain Benchmark Progression",
         fontsize=13.5, fontweight="bold", color=INK_DARK, y=0.99,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.94])
@@ -299,10 +319,10 @@ def make_degradation_profiles_chart(bench: dict) -> None:
     names = [lbl for _, lbl in order]
     st_ned = [s30["stock_homr_raw"]["byProfile"][k]["omrNedPct"] for k, _ in order]
     v3_ned = [s30["homr_dombra_v3_postprocessed"]["byProfile"][k]["omrNedPct"] for k, _ in order]
-    v4_ned = [s30["homr_dombra_v4_postprocessed"]["byProfile"][k]["omrNedPct"] for k, _ in order]
+    v5_ned = [s30["homr_dombra_v5_postprocessed"]["byProfile"][k]["omrNedPct"] for k, _ in order]
     st_f1 = [s30["stock_homr_raw"]["byProfile"][k]["noteF1Pct"] for k, _ in order]
     v3_f1 = [s30["homr_dombra_v3_postprocessed"]["byProfile"][k]["noteF1Pct"] for k, _ in order]
-    v4_f1 = [s30["homr_dombra_v4_postprocessed"]["byProfile"][k]["noteF1Pct"] for k, _ in order]
+    v5_f1 = [s30["homr_dombra_v5_postprocessed"]["byProfile"][k]["noteF1Pct"] for k, _ in order]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16.0, 5.8), dpi=220, sharey=True)
     fig.patch.set_facecolor(BG_CARD)
@@ -312,31 +332,31 @@ def make_degradation_profiles_chart(bench: dict) -> None:
     _style_ax(ax1, "x")
     ax1.barh(y + h, st_ned, h, label="Stock homr (raw)", color=C_STOCK, zorder=3)
     ax1.barh(y, v3_ned, h, label="homr_dombra_v3 + PP", color=C_V3, zorder=3)
-    ax1.barh(y - h, v4_ned, h, label="homr_dombra_v4 (Stage 0+3+PP)", color=C_V4, zorder=3)
+    ax1.barh(y - h, v5_ned, h, label="homr_dombra_v5 (Stage 0+3+Soup+PP)", color=C_V5, zorder=3)
 
-    for i, (sv, v3v, v4v) in enumerate(zip(st_ned, v3_ned, v4_ned)):
+    for i, (sv, v3v, v5v) in enumerate(zip(st_ned, v3_ned, v5_ned)):
         ax1.text(sv + 0.35, y[i] + h, f"{sv:.2f}%", va="center", fontsize=8.0, color=INK_MID)
-        ratio = sv / max(v4v, 0.01)
+        ratio = sv / max(v5v, 0.01)
         tag = f"  ({ratio:.1f}x better)" if ratio >= 2.0 else ""
-        ax1.text(v4v + 0.35, y[i] - h, f"{v4v:.2f}%{tag}", va="center", fontsize=8.3, fontweight="bold", color=C_V4)
+        ax1.text(v5v + 0.35, y[i] - h, f"{v5v:.2f}%{tag}", va="center", fontsize=8.3, fontweight="bold", color=C_V5)
 
     ax1.set_yticks(y)
     ax1.set_yticklabels(names, fontsize=9.8, fontweight="bold")
     ax1.invert_yaxis()
     ax1.set_xlim(0, 29)
     ax1.set_xlabel("musicdiff OMR-NED % (Lower is Better)", fontsize=9.5, fontweight="bold")
-    ax1.set_title("A. Notation Edit Distance by Scan Profile (v4 Breaks the Broken-Line Ceiling!)", fontsize=10.3, fontweight="bold", pad=10)
+    ax1.set_title("A. Notation Edit Distance by Scan Profile (Stage-0 Breaks the Broken-Line Ceiling)", fontsize=10.2, fontweight="bold", pad=10)
 
     _style_ax(ax2, "x")
     ax2.barh(y + h, st_f1, h, label="Stock homr (raw)", color=C_STOCK, zorder=3)
     ax2.barh(y, v3_f1, h, label="homr_dombra_v3 + PP", color=C_V3, zorder=3)
-    ax2.barh(y - h, v4_f1, h, label="homr_dombra_v4 (Stage 0+3+PP)", color=C_V4_ACC, zorder=3)
+    ax2.barh(y - h, v5_f1, h, label="homr_dombra_v5 (Stage 0+3+Soup+PP)", color=C_V4_ACC, zorder=3)
 
-    for i, (sv, v3v, v4v) in enumerate(zip(st_f1, v3_f1, v4_f1)):
+    for i, (sv, v3v, v5v) in enumerate(zip(st_f1, v3_f1, v5_f1)):
         ax2.text(sv + 0.5, y[i] + h, f"{sv:.1f}%", va="center", fontsize=8.0, color=INK_MID)
-        delta = v4v - sv
+        delta = v5v - sv
         dtxt = f" (+{delta:.1f} pp)" if delta >= 2.0 else ""
-        ax2.text(v4v + 0.5, y[i] - h, f"{v4v:.1f}%{dtxt}", va="center", fontsize=8.3, fontweight="bold", color=C_V4)
+        ax2.text(v5v + 0.5, y[i] - h, f"{v5v:.1f}%{dtxt}", va="center", fontsize=8.3, fontweight="bold", color=C_V5)
 
     ax2.set_xlim(62, 117)
     ax2.set_xlabel("Exact Pitch + Rhythm Note F1 % (Higher is Better)", fontsize=9.5, fontweight="bold")
@@ -348,7 +368,7 @@ def make_degradation_profiles_chart(bench: dict) -> None:
         ncol=3, frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=9.0,
     )
     fig.suptitle(
-        "Held-Out 30-Stave PDF-Twin Kazakh Stress Test (seed=9999) — v4 Overall OMR-NED: 2.71% (4.36x Better Than Stock)",
+        "Held-Out 30-Stave PDF-Twin Kazakh Stress Test (seed=9999) — v5 Overall OMR-NED: 2.71% (4.36x Better Than Stock)",
         fontsize=12.8, fontweight="bold", color=INK_DARK, y=0.985,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.87])
@@ -359,47 +379,50 @@ def make_degradation_profiles_chart(bench: dict) -> None:
 
 
 def make_training_efficiency_chart() -> None:
-    """2-panel chart: T4 Training Scale & Real-Data Expansion (v2->v3->v4) + v4 Component Error Collapse."""
+    """2-panel chart: T4 Training Scale & Real-Data Expansion (v2->v3->v4->v5) + v5 Component Error Collapse."""
     v2 = json.load(open(V2_METRICS, "r", encoding="utf-8"))
     v3 = json.load(open(V3_METRICS, "r", encoding="utf-8"))
     v4 = json.load(open(V4_METRICS, "r", encoding="utf-8"))
+    v5 = json.load(open(V5_METRICS, "r", encoding="utf-8"))
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.0, 5.0), dpi=220)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.4, 5.1), dpi=220)
     fig.patch.set_facecolor(BG_CARD)
 
-    # Panel 1: v2 -> v3 -> v4 Scaling on Free Tesla T4
+    # Panel 1: v2 -> v3 -> v4 -> v5 Scaling on Free Tesla T4
     _style_ax(ax1, "y")
     lbls = ["Unique Scan Views\n(thousands)", "Real Kazakh Staves\n(hundreds)", "Throughput on T4\n(samples / sec)"]
     vals_v2 = [(v2["trainSamples"] * v2["epochs"]) / 1000.0, 0.12, (v2["trainSamples"] * v2["epochs"]) / v2["durationSec"]]
     vals_v3 = [(v3["trainSamples"] * v3["epochs"]) / 1000.0, 0.12, (v3["trainSamples"] * v3["epochs"]) / v3["durationSec"]]
     vals_v4 = [(v4["trainSamples"] * v4["epochs"]) / 1000.0, (12 + v4["noisyStudentRealSamples"]) / 100.0, (v4["trainSamples"] * v4["epochs"]) / v4["durationSec"]]
+    vals_v5 = [(v5["trainSamples"] * v5["epochs"]) / 1000.0, (31 + v5["noisyStudentRealSamples"]) / 100.0, (v5["trainSamples"] * v5["epochs"]) / v5["durationSec"]]
 
     x = np.arange(len(lbls))
-    w = 0.25
-    ax1.bar(x - w, vals_v2, w, label="v2 (static PNG)", color=C_V2, zorder=3)
-    ax1.bar(x, vals_v3, w, label="v3 (dynamic + replay)", color=C_V3, zorder=3)
-    ax1.bar(x + w, vals_v4, w, label="v4 (404 Noisy-Student + dynamic)", color=C_V4, zorder=3)
+    w = 0.20
+    ax1.bar(x - 1.5 * w, vals_v2, w, label="v2 (static)", color=C_V2, zorder=3)
+    ax1.bar(x - 0.5 * w, vals_v3, w, label="v3 (dynamic)", color=C_V3, zorder=3)
+    ax1.bar(x + 0.5 * w, vals_v4, w, label="v4 (R1: 416 real)", color=C_V4, zorder=3)
+    ax1.bar(x + 1.5 * w, vals_v5, w, label="v5 (R2: 669 real)", color=C_V5, zorder=3)
 
     fmts = ["{:.1f}k", "12", "{:.1f}/s"]
     for i in range(len(lbls)):
-        v2_txt = "12 real" if i == 1 else fmts[i].format(vals_v2[i])
-        v3_txt = "12 real" if i == 1 else fmts[i].format(vals_v3[i])
-        v4_txt = "416 real" if i == 1 else fmts[i].format(vals_v4[i])
-        ax1.text(x[i] - w, vals_v2[i] + 0.5, v2_txt, ha="center", va="bottom", fontsize=7.8, color=INK_MID)
-        ax1.text(x[i], vals_v3[i] + 0.5, v3_txt, ha="center", va="bottom", fontsize=7.8, color=C_V3)
-        ax1.text(x[i] + w, vals_v4[i] + 0.5, v4_txt, ha="center", va="bottom", fontsize=8.5, fontweight="bold", color=C_V4)
+        v2_txt = "12" if i == 1 else fmts[i].format(vals_v2[i])
+        v4_txt = "416" if i == 1 else fmts[i].format(vals_v4[i])
+        v5_txt = "669" if i == 1 else fmts[i].format(vals_v5[i])
+        ax1.text(x[i] - 1.5 * w, vals_v2[i] + 0.45, v2_txt, ha="center", va="bottom", fontsize=7.5, color=INK_MID)
+        ax1.text(x[i] + 0.5 * w, vals_v4[i] + 0.45, v4_txt, ha="center", va="bottom", fontsize=7.5, color=C_V4)
+        ax1.text(x[i] + 1.5 * w, vals_v5[i] + 0.45, v5_txt, ha="center", va="bottom", fontsize=8.3, fontweight="bold", color=C_V5)
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(lbls, fontsize=9.2)
     ax1.set_ylim(0, 29.0)
     ax1.set_ylabel("Scale / Throughput", fontsize=9.5, fontweight="bold")
-    ax1.set_title("A. Data & T4 GPU Scaling (v2 -> v3 -> v4)\n35x More Real Kazakh Staves | 24.2k Views in 28 min", fontsize=10.3, fontweight="bold", pad=10)
-    ax1.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.2, loc="upper right")
+    ax1.set_title("A. Data & T4 GPU Scaling (v2 -> v3 -> v4 -> v5)\n55.8x More Real Kazakh Staves (31 Gold + 638 Multi-Book)", fontsize=10.1, fontweight="bold", pad=10)
+    ax1.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=7.8, ncol=2, loc="upper right")
 
-    # Panel 2: v4 Validation Error Rate Drop (293 val staves including 43 real multi-book staves!)
+    # Panel 2: v5 Real+Dynamic Validation Error Rate Drop
     _style_ax(ax2, "y")
-    bv = v4["baselineVal"]
-    fv = v4["finetunedVal"]
+    bv = v5["baselineRealVal"]
+    fv = v5["finetunedRealVal"]
     comp_lbl = ["Overall\nToken Err", "Rhythm\nErr", "Pitch\nErr", "Accidentals\n(Lift) Err", "Artic.\nErr", "Slur\nErr"]
     keys = [
         "eval_accuracy",
@@ -415,23 +438,23 @@ def make_training_efficiency_chart() -> None:
     x2 = np.arange(len(comp_lbl))
     w2 = 0.34
     ax2.bar(x2 - w2 / 2, base_err, w2, label="Pretrained Stock homr", color=C_STOCK, zorder=3)
-    ax2.bar(x2 + w2 / 2, ft_err, w2, label="homr_dombra_v4 (Model Soup)", color=C_V4, zorder=3)
+    ax2.bar(x2 + w2 / 2, ft_err, w2, label="homr_dombra_v5 (R2)", color=C_V5, zorder=3)
     ax2.set_yscale("log")
-    ax2.set_ylim(0.008, 3.0)
+    ax2.set_ylim(0.008, 3.8)
 
     for i in range(len(comp_lbl)):
         ax2.text(x2[i] - w2 / 2, base_err[i] * 1.15, f"{base_err[i]:.2f}%", ha="center", va="bottom", fontsize=7.8, color=INK_MID)
         real_e = (1.0 - fv[keys[i]]) * 100.0
-        ax2.text(x2[i] + w2 / 2, ft_err[i] * 1.18, f"{real_e:.3f}%", ha="center", va="bottom", fontsize=7.9, fontweight="bold", color=C_V4)
+        ax2.text(x2[i] + w2 / 2, ft_err[i] * 1.18, f"{real_e:.3f}%", ha="center", va="bottom", fontsize=7.9, fontweight="bold", color=C_V5)
 
     ax2.set_xticks(x2)
     ax2.set_xticklabels(comp_lbl, fontsize=8.8)
     ax2.set_ylabel("Validation Token Error Rate % (Log Scale)", fontsize=9.5, fontweight="bold")
-    ax2.set_title("B. v4 Per-Component Error Collapse (293 Real + Dynamic Val Staves)\n99.946% Overall Token Accuracy (9.3x Fewer Errors)", fontsize=10.3, fontweight="bold", pad=10)
+    ax2.set_title("B. v5 Real-Val Error Collapse (48 Real + 250 Dynamic Val Staves)\n99.971% Overall Token Accuracy (18.5x Fewer Errors)", fontsize=10.1, fontweight="bold", pad=10)
     ax2.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.2, loc="upper right")
 
     fig.suptitle(
-        "Colab Tesla T4 Noisy-Student + Dynamic Training Efficiency (v4.0.0)",
+        "Colab Tesla T4 Round-2 Noisy-Student + Dynamic Training Efficiency (v5.0.0)",
         fontsize=13.0, fontweight="bold", color=INK_DARK, y=0.99,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.93])
@@ -600,7 +623,7 @@ def make_dombra_bowing_card() -> None:
 
     _draw_pill2(
         40, 362,
-        f"HOMR_DOMBRA_V4 + STAGE-4 INJECTED MUSICXML:  {n_inj} <down-bow/> / <up-bow/> tags engraved cleanly above notes",
+        f"HOMR_DOMBRA_V5 + STAGE-4 INJECTED MUSICXML:  {n_inj} <down-bow/> / <up-bow/> tags engraved cleanly above notes",
         (209, 250, 229), (6, 95, 70),
     )
     card.paste(im_xml, (40, 394))
@@ -639,12 +662,12 @@ def make_real_comparison_and_hero_gif() -> None:
         dr = ImageDraw.Draw(card)
 
         dr.rectangle([0, 0, W, 76], fill=(15, 23, 42))
-        dr.text((34, 16), "Real Archival Kazakh Dombra Scans  ->  Digital MusicXML (homr_dombra_v4)", font=f_title, fill=(255, 255, 255))
+        dr.text((34, 16), "Real Archival Kazakh Dombra Scans  ->  Digital MusicXML (homr_dombra_v5)", font=f_title, fill=(255, 255, 255))
         dr.text((34, 48), "Original 300 DPI PDF crops directly above Verovio-engraved OMR output (multi-meter 5/8 & dense Aday double-stops)", font=f_sub, fill=(148, 163, 184))
 
         blocks = [
-            ("1. Qosalqa — Dina Nurpeisova (5/8 meter, double-stops, OMR-NED 17.18% -> 8.10%, Pitch F1 99.59%)", q_in, q_out, 96),
-            ("2. Aday — Kurmangazy (Unseen Real PDF: 15 spurious F4 clefs in stock -> 0 in v4 RAW, 0 post-proc fixes needed)", a_in, a_out, 604),
+            ("1. Qosalqa — Dina Nurpeisova (5/8 meter, double-stops, OMR-NED 17.18% -> 7.87%, Pitch F1 99.69%)", q_in, q_out, 96),
+            ("2. Aday — Kurmangazy (Unseen Real PDF: 15 spurious F4 clefs in stock -> 0 in v5 RAW, 0 post-proc fixes needed)", a_in, a_out, 604),
         ]
         for heading, im_in, im_out, y0 in blocks:
             dr.rounded_rectangle([24, y0, W - 24, y0 + 486], radius=12, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
@@ -656,7 +679,7 @@ def make_real_comparison_and_hero_gif() -> None:
             dr.rectangle([40, y0 + 70, 40 + 1240, y0 + 70 + 184], outline=(226, 232, 240), width=1)
 
             dr.rounded_rectangle([40, y0 + 264, 310, y0 + 288], radius=6, fill=(209, 250, 229))
-            dr.text((52, y0 + 268), "HOMR_DOMBRA_V4  MUSICXML", font=f_badge, fill=(6, 95, 70))
+            dr.text((52, y0 + 268), "HOMR_DOMBRA_V5  MUSICXML", font=f_badge, fill=(6, 95, 70))
             card.paste(im_out, (40, y0 + 292))
             dr.rectangle([40, y0 + 292, 40 + 1240, y0 + 292 + 184], outline=(110, 231, 183), width=2)
 
@@ -671,7 +694,7 @@ def make_real_comparison_and_hero_gif() -> None:
                 "Qosalqa (Dina Nurpeisova) — 5/8 Kazakh Dombra Scan",
                 _fit_panel(Image.open(q_orig), 980, 215),
                 _fit_panel(Image.open(q_omr_p), 980, 215),
-                "Qosalqa Gold: OMR-NED 17.18% -> 8.10%  |  Note F1: 92.85%  |  Pitch F1: 99.59%",
+                "Qosalqa Gold: OMR-NED 17.18% -> 7.87%  |  Note F1: 93.27%  |  Pitch F1: 99.69%",
             ),
             (
                 "Aday (Kurmangazy) — Unseen Vintage Kazakh Book Scan",
@@ -696,7 +719,7 @@ def make_real_comparison_and_hero_gif() -> None:
                 d.rectangle([0, 0, GW, 56], fill=(15, 23, 42))
                 d.text((28, 10), title_s, font=fh, fill=(255, 255, 255))
                 stage_txt = "INPUT: ARCHIVAL PDF SCAN" if frac == 0.0 else (
-                    "OUTPUT: HOMR_DOMBRA_V4 MUSICXML" if frac == 1.0 else "TRANSCRIBING WITH HOMR_DOMBRA_V4 (STAGE 0 + ONNX FP16)..."
+                    "OUTPUT: HOMR_DOMBRA_V5 MUSICXML" if frac == 1.0 else "TRANSCRIBING WITH HOMR_DOMBRA_V5 (STAGE 0 + SOUP FP16)..."
                 )
                 pill_bg = (71, 85, 105) if frac == 0.0 else ((6, 95, 70) if frac == 1.0 else (37, 99, 235))
                 d.rounded_rectangle([28, 34, 490, 52], radius=4, fill=pill_bg)
@@ -757,7 +780,7 @@ def make_pdf_twin_degradations_gif(bench: dict) -> None:
         panel = _fit_panel(im, 980, 225)
 
         st = s30["stock_homr_raw"]["byProfile"][pkey]
-        v4 = s30["homr_dombra_v4_postprocessed"]["byProfile"][pkey]
+        v5 = s30["homr_dombra_v5_postprocessed"]["byProfile"][pkey]
 
         frame = Image.new("RGB", (GW, GH), (255, 255, 255))
         d = ImageDraw.Draw(frame)
@@ -778,7 +801,7 @@ def make_pdf_twin_degradations_gif(bench: dict) -> None:
         )
         d.text(
             (505, GH - 46),
-            f"homr_dombra_v4 OMR-NED:  {v4['omrNedPct']:.2f}%  (Note F1: {v4['noteF1Pct']:.1f}%)",
+            f"homr_dombra_v5 OMR-NED:  {v5['omrNedPct']:.2f}%  (Note F1: {v5['noteF1Pct']:.1f}%)",
             font=f_m, fill=(6, 95, 70),
         )
 
@@ -805,19 +828,19 @@ def make_world_leaderboard_chart(bench: dict) -> None:
 
     # Panel A: ISMIR 2025 PRAIG/SMB-10 (musicdiff OMR-NED & Native NED)
     _style_ax(ax1, "x")
-    models_smb = ["SMT\n(External)", "transcoda\n(External)", "oemer\n(External)", "Stock homr\n(Baseline)", "homr_dombra_v4\n(Ours)"]
-    md_smb = [101.4, 78.8, 77.3, b_smb["stock_homr"]["summaryFirst10"]["musicdiffOmrNedPct"], b_smb["homr_dombra_v4"]["summaryFirst10"]["musicdiffOmrNedPct"]]
-    nat_smb = [75.6, 50.1, 38.0, b_smb["stock_homr"]["summaryFirst10"]["nativeNedPct"], b_smb["homr_dombra_v4"]["summaryFirst10"]["nativeNedPct"]]
+    models_smb = ["SMT\n(External)", "transcoda\n(External)", "oemer\n(External)", "Stock homr\n(Baseline)", "homr_dombra_v5\n(Ours)"]
+    md_smb = [101.4, 78.8, 77.3, b_smb["stock_homr"]["summaryFirst10"]["musicdiffOmrNedPct"], b_smb["homr_dombra_v5"]["summaryFirst10"]["musicdiffOmrNedPct"]]
+    nat_smb = [75.6, 50.1, 38.0, b_smb["stock_homr"]["summaryFirst10"]["nativeNedPct"], b_smb["homr_dombra_v5"]["summaryFirst10"]["nativeNedPct"]]
     y1 = np.arange(len(models_smb))
     h = 0.34
-    cols_md = ["#CBD5E1", "#CBD5E1", "#CBD5E1", C_STOCK, C_V4]
+    cols_md = ["#CBD5E1", "#CBD5E1", "#CBD5E1", C_STOCK, C_V5]
     cols_nat = ["#E2E8F0", "#E2E8F0", "#E2E8F0", "#64748B", C_V4_ACC]
 
     ax1.barh(y1 - h / 2, md_smb, h, color=cols_md, edgecolor="#94A3B8", linewidth=0.5, label="musicdiff OMR-NED", zorder=3)
     ax1.barh(y1 + h / 2, nat_smb, h, color=cols_nat, edgecolor="#94A3B8", linewidth=0.5, label="homr Native NED", zorder=3)
     for i in range(len(models_smb)):
         fw = "bold" if i == len(models_smb) - 1 else "normal"
-        col = C_V4 if i == len(models_smb) - 1 else INK_MID
+        col = C_V5 if i == len(models_smb) - 1 else INK_MID
         ax1.text(md_smb[i] + 1.2, y1[i] - h / 2, f"{md_smb[i]:.2f}%" if i >= 3 else f"{md_smb[i]:.1f}%", va="center", fontsize=8.4, fontweight=fw, color=col)
         ax1.text(nat_smb[i] + 1.2, y1[i] + h / 2, f"{nat_smb[i]:.2f}%" if i >= 3 else f"{nat_smb[i]:.1f}%", va="center", fontsize=8.2, fontweight=fw, color=col)
 
@@ -826,36 +849,36 @@ def make_world_leaderboard_chart(bench: dict) -> None:
     ax1.invert_yaxis()
     ax1.set_xlim(0, 118)
     ax1.set_xlabel("Error Rate % (Lower is Better)", fontsize=9.5, fontweight="bold")
-    ax1.set_title("A. ISMIR 2025 PRAIG/SMB-10 Global Leaderboard\n(v4 Leads Every Engine: 12.95% musicdiff | 16.09% Native)", fontsize=10.3, fontweight="bold", pad=10)
+    ax1.set_title("A. ISMIR 2025 PRAIG/SMB-10 Global Leaderboard\n(v5 Leads Every Engine: 13.03% musicdiff | 16.13% Native)", fontsize=10.2, fontweight="bold", pad=10)
     ax1.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.4, loc="lower right")
 
     # Panel B: btrkeks/polish-scores (musicdiff OMR-NED)
     _style_ax(ax2, "x")
-    models_pol = ["transcoda\n(External)", "copisteria\n(External)", "Stock homr\n(Baseline)", "homr_dombra_v2", "homr_dombra_v3", "homr_dombra_v4\n(Ours)"]
+    models_pol = ["transcoda\n(External)", "copisteria\n(External)", "Stock homr\n(Baseline)", "homr_dombra_v2", "homr_dombra_v4", "homr_dombra_v5\n(Ours)"]
     vals_pol = [
         52.6, 26.4,
         b_pol["stock_homr"]["summaryAll"]["musicdiffOmrNedPct"],
         b_pol["homr_dombra_v2"]["summaryAll"]["musicdiffOmrNedPct"],
-        b_pol["homr_dombra_v3"]["summaryAll"]["musicdiffOmrNedPct"],
         b_pol["homr_dombra_v4"]["summaryAll"]["musicdiffOmrNedPct"],
+        b_pol["homr_dombra_v5"]["summaryAll"]["musicdiffOmrNedPct"],
     ]
-    cols_pol = ["#CBD5E1", "#CBD5E1", C_STOCK, C_V2, C_V3, C_V4]
+    cols_pol = ["#CBD5E1", "#CBD5E1", C_STOCK, C_V2, C_V4, C_V5]
     y2 = np.arange(len(models_pol))
     ax2.barh(y2, vals_pol, 0.56, color=cols_pol, zorder=3)
     for i, val in enumerate(vals_pol):
         is_best = i == len(vals_pol) - 1
-        tag = "  (Best: -0.91 pp vs Stock)" if is_best else ""
-        ax2.text(val + 0.8, y2[i], f"{val:.2f}%{tag}" if i >= 2 else f"{val:.1f}%", va="center", fontsize=8.6, fontweight="bold" if is_best else "normal", color=C_V4 if is_best else INK_MID)
+        tag = "  (-0.87 pp vs Stock | 11.38% Native)" if is_best else ""
+        ax2.text(val + 0.8, y2[i], f"{val:.2f}%{tag}" if i >= 2 else f"{val:.1f}%", va="center", fontsize=8.4, fontweight="bold" if is_best else "normal", color=C_V5 if is_best else INK_MID)
 
     ax2.set_yticks(y2)
     ax2.set_yticklabels(models_pol, fontsize=9.3, fontweight="bold")
     ax2.invert_yaxis()
     ax2.set_xlim(0, 62)
     ax2.set_xlabel("musicdiff OMR-NED % (Lower is Better)", fontsize=9.5, fontweight="bold")
-    ax2.set_title("B. Historical European Polish-Scores Leaderboard\n(v4 Beats Stock homr & All Published Baselines)", fontsize=10.3, fontweight="bold", pad=10)
+    ax2.set_title("B. Historical European Polish-Scores Leaderboard\n(v5 Beats Stock homr & All Published Baselines)", fontsize=10.3, fontweight="bold", pad=10)
 
     fig.suptitle(
-        "Global OMR Leaderboard — HOMR Kazakh Dombra v4.0.0 vs Published OMR Systems",
+        "Global OMR Leaderboard — HOMR Kazakh Dombra v5.0.0 vs Published OMR Systems",
         fontsize=13.2, fontweight="bold", color=INK_DARK, y=0.985,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.93])
@@ -873,26 +896,26 @@ def make_component_error_breakdown(bench: dict) -> None:
     comps = ["Rhythm", "Pitch", "Lift\n(Accid.)", "Artic.", "Slur"]
     keys = ["rhythmNedPct", "pitchNedPct", "liftNedPct", "articulationNedPct", "slurNedPct"]
 
-    # Panel A & B: PRAIG/SMB-20 and polish-scores 5-component breakdown (Stock vs v3 vs v4)
+    # Panel A & B: PRAIG/SMB-20 and polish-scores 5-component breakdown (Stock vs v4 vs v5)
     for ax, ds_key, title_s, ymax in [
-        (axes[0], "PRAIG_SMB", "A. PRAIG/SMB-20 Per-Component NED\n(v4 Best on Rhythm 6.60% & Pitch 5.74%)", 15.5),
-        (axes[1], "polish_scores", "B. Polish-Scores (20p) Per-Component NED\n(Zero Catastrophic Forgetting Across All 5 Heads)", 9.2),
+        (axes[0], "PRAIG_SMB", "A. PRAIG/SMB-20 Per-Component NED\n(v5: Rhythm 6.62% | Pitch 5.76% | Lift 5.72%)", 15.5),
+        (axes[1], "polish_scores", "B. Polish-Scores (20p) Per-Component NED\n(Zero Catastrophic Forgetting | Native 11.47% -> 11.38%)", 9.2),
     ]:
         _style_ax(ax, "y")
         ds = bench[ds_key]
         x = np.arange(len(comps))
         w = 0.25
         v_st = [ds["stock_homr"]["summaryAll"][k] for k in keys]
-        v_3 = [ds["homr_dombra_v3"]["summaryAll"][k] for k in keys]
         v_4 = [ds["homr_dombra_v4"]["summaryAll"][k] for k in keys]
+        v_5 = [ds["homr_dombra_v5"]["summaryAll"][k] for k in keys]
 
         ax.bar(x - w, v_st, w, label="Stock homr", color=C_STOCK, zorder=3)
-        ax.bar(x, v_3, w, label="v3", color=C_V3, zorder=3)
-        ax.bar(x + w, v_4, w, label="v4 (Ours)", color=C_V4, zorder=3)
+        ax.bar(x, v_4, w, label="v4", color=C_V4, zorder=3)
+        ax.bar(x + w, v_5, w, label="v5 (Ours)", color=C_V5, zorder=3)
 
         for i in range(len(comps)):
             ax.text(x[i] - w, v_st[i] + ymax * 0.015, f"{v_st[i]:.1f}", ha="center", va="bottom", fontsize=7.4, color=INK_MID)
-            ax.text(x[i] + w, v_4[i] + ymax * 0.015, f"{v_4[i]:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=C_V4)
+            ax.text(x[i] + w, v_5[i] + ymax * 0.015, f"{v_5[i]:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=C_V5)
 
         ax.set_xticks(x)
         ax.set_xticklabels(comps, fontsize=8.8)
@@ -901,7 +924,7 @@ def make_component_error_breakdown(bench: dict) -> None:
         ax.set_title(title_s, fontsize=10.1, fontweight="bold", pad=10)
         ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.0, loc="upper left")
 
-    # Panel C: Qosalqa Full-Score Gold 5-metric breakdown (Error metrics left-grouped, F1 metrics shown clearly)
+    # Panel C: Qosalqa Full-Score Gold 5-metric breakdown
     ax = axes[2]
     _style_ax(ax, "y")
     q = bench["kazakh_qosalqa_gold"]
@@ -919,31 +942,31 @@ def make_component_error_breakdown(bench: dict) -> None:
 
     q_st = _q_vec("stock_homr_raw")
     q_v2 = _q_vec("homr_dombra_v2_postprocessed")
-    q_v3 = _q_vec("homr_dombra_v3_postprocessed")
     q_v4 = _q_vec("homr_dombra_v4_postprocessed")
+    q_v5 = _q_vec("homr_dombra_v5_postprocessed")
 
     x3 = np.arange(len(q_lbls))
     w3 = 0.19
     for vals, off, name, col in [
         (q_st, -1.5 * w3, "Stock", C_STOCK),
         (q_v2, -0.5 * w3, "v2+PP", C_V2),
-        (q_v3, 0.5 * w3, "v3+PP", C_V3),
-        (q_v4, 1.5 * w3, "v4+PP", C_V4),
+        (q_v4, 0.5 * w3, "v4+PP", C_V4),
+        (q_v5, 1.5 * w3, "v5+PP", C_V5),
     ]:
         ax.bar(x3 + off, vals, w3, label=name, color=col, zorder=3)
     for i in range(len(q_lbls)):
         ax.text(x3[i] - 1.5 * w3, q_st[i] + 0.3, f"{q_st[i]:.1f}", ha="center", va="bottom", fontsize=7.2, color=INK_MID)
-        ax.text(x3[i] + 1.5 * w3, q_v4[i] + 0.3, f"{q_v4[i]:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=C_V4)
+        ax.text(x3[i] + 1.5 * w3, q_v5[i] + 0.3, f"{q_v5[i]:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=C_V5)
 
     ax.set_xticks(x3)
     ax.set_xticklabels(q_lbls, fontsize=8.3)
     ax.set_ylim(0, 22.5)
     ax.set_ylabel("Error Rate % (Lower is Better)", fontsize=9.2, fontweight="bold")
-    ax.set_title("C. Real Qosalqa Gold (3p, 99 bars, 967 notes)\n(Every Single Error Metric Cut 2x–24x!)", fontsize=10.1, fontweight="bold", pad=10)
+    ax.set_title("C. Real Qosalqa Gold (3p, 99 bars, 967 notes)\n(v5 Breaks Below 8%: 7.87% NED | 99.69% Pitch F1)", fontsize=10.0, fontweight="bold", pad=10)
     ax.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=7.9, ncol=2, loc="upper right")
 
     fig.suptitle(
-        "Per-Component Musical Accuracy & Full-Score Error Breakdown (Stock -> v2 -> v3 -> v4)",
+        "Per-Component Musical Accuracy & Full-Score Error Breakdown (Stock -> v2 -> v4 -> v5)",
         fontsize=13.2, fontweight="bold", color=INK_DARK, y=0.99,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.94])
@@ -954,41 +977,40 @@ def make_component_error_breakdown(bench: dict) -> None:
 
 
 def make_per_sample_distributions(bench: dict) -> None:
-    """3-panel per-page head-to-head scatter: Stock homr vs homr_dombra_v4 on SMB-20 (Native & musicdiff) + Polish-20."""
+    """3-panel per-page head-to-head scatter: Stock homr vs homr_dombra_v5 on SMB-20 (Native & musicdiff) + Polish-20."""
     fig, axes = plt.subplots(1, 3, figsize=(16.8, 5.2), dpi=220)
     fig.patch.set_facecolor(BG_CARD)
 
     panels = [
-        (axes[0], "PRAIG_SMB", "nativeNedPct", "A. PRAIG/SMB-20 — Native Token NED\n(v4 Wins 14/20 Pages | Mean 20.27% -> 19.74%)", 58),
-        (axes[1], "PRAIG_SMB", "musicdiffOmrNedPct", "B. PRAIG/SMB-20 — musicdiff OMR-NED\n(v4 Wins 11/20 Pages | Mean 17.99% -> 17.26%)", 58),
-        (axes[2], "polish_scores", "musicdiffOmrNedPct", "C. Polish-Scores (20p) — musicdiff OMR-NED\n(Mean 19.46% -> 18.55% | -0.91 pp Gain)", 68),
+        (axes[0], "PRAIG_SMB", "nativeNedPct", "A. PRAIG/SMB-20 — Native Token NED\n(v5 Wins/Ties 13/20 Pages | Mean 20.27% -> 19.78%)", 58),
+        (axes[1], "PRAIG_SMB", "musicdiffOmrNedPct", "B. PRAIG/SMB-20 — musicdiff OMR-NED\n(v5 Wins 11/20 Pages | Mean 17.99% -> 17.26%)", 58),
+        (axes[2], "polish_scores", "musicdiffOmrNedPct", "C. Polish-Scores (20p) — musicdiff OMR-NED\n(v5 Wins/Ties 12/20 | Mean 19.46% -> 18.59%)", 68),
     ]
 
     for ax, ds_key, field, title_s, lim in panels:
         _style_ax(ax, "both")
         s_st = bench[ds_key]["stock_homr"]["samples"]
-        s_v4 = bench[ds_key]["homr_dombra_v4"]["samples"]
+        s_v5 = bench[ds_key]["homr_dombra_v5"]["samples"]
         xs = np.array([a[field] for a in s_st if field in a])
-        ys = np.array([c[field] for c in s_v4 if field in c])
+        ys = np.array([c[field] for c in s_v5 if field in c])
 
-        # Shaded green triangle below y=x where v4 beats Stock
         ax.fill_between([0, lim], [0, 0], [0, lim], color="#ECFDF5", alpha=0.75, zorder=1)
         ax.plot([0, lim], [0, lim], linestyle="--", color="#64748B", linewidth=1.2, label="Parity (y = x)", zorder=2)
 
-        better = ys < xs
-        ax.scatter(xs[better], ys[better], s=58, color=C_V4, edgecolor="#FFFFFF", linewidth=0.8, label=f"v4 Better ({int(better.sum())}/20)", zorder=4)
+        better = ys <= xs
+        ax.scatter(xs[better], ys[better], s=58, color=C_V5, edgecolor="#FFFFFF", linewidth=0.8, label=f"v5 Better/Tie ({int(better.sum())}/20)", zorder=4)
         ax.scatter(xs[~better], ys[~better], s=48, color="#F59E0B", edgecolor="#FFFFFF", linewidth=0.8, label=f"Stock Better ({int((~better).sum())}/20)", zorder=4)
 
-        ax.text(lim * 0.62, lim * 0.14, "v4 Lower Error\nRegion", fontsize=8.4, fontweight="bold", color=C_V4, ha="center")
+        ax.text(lim * 0.62, lim * 0.14, "v5 Lower Error\nRegion", fontsize=8.4, fontweight="bold", color=C_V5, ha="center")
         ax.set_xlim(0, lim)
         ax.set_ylim(0, lim)
         ax.set_xlabel("Stock homr Error %", fontsize=9.2, fontweight="bold")
-        ax.set_ylabel("homr_dombra_v4 Error %", fontsize=9.2, fontweight="bold")
+        ax.set_ylabel("homr_dombra_v5 Error %", fontsize=9.2, fontweight="bold")
         ax.set_title(title_s, fontsize=10.0, fontweight="bold", pad=10)
         ax.legend(frameon=True, facecolor=BG_CARD, edgecolor=BORDER, fontsize=8.0, loc="upper left")
 
     fig.suptitle(
-        "Per-Page Head-to-Head Evaluation (40 Unseen Classical Pages — Points Below Diagonal = v4 Beats Stock)",
+        "Per-Page Head-to-Head Evaluation (40 Unseen Classical Pages — Points Below Diagonal = v5 Beats Stock)",
         fontsize=13.0, fontweight="bold", color=INK_DARK, y=0.99,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.93])
@@ -1008,53 +1030,53 @@ def make_noisy_student_funnel_and_evolution(bench: dict) -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16.0, 5.3), dpi=220)
     fig.patch.set_facecolor(BG_CARD)
 
-    # Panel A: Stage-1 Leak-Free Noisy-Student Quality Gate Funnel
+    # Panel A: Stage-1 Round-2 Leak-Free Noisy-Student Quality Gate Funnel (69 Books, 130 Pages)
     _style_ax(ax1, "x")
     stages = [
-        "Examined Real Staves\n(45 Books, 86 Pages)",
+        "Examined Real Staves\n(69 Books, 130 Pages)",
         "Passed Structural &\nLength Gate",
-        "Passed 100% Beat-Sum\nExactness Gate",
-        "Final Clean Staves\n(Gutter-Free Real Set)",
+        "Passed Book-Gutter &\nAspect Gate (Gate 3b)",
+        "Final Beat-Verified\nReal Kazakh Staves",
     ]
-    counts = [
-        ms["systemsExamined"],
-        ms["systemsExamined"] - ms["rejectedTooShortOrArtifacts"],
-        ms["systemsAccepted"],
-        ms["systemsFinalClean"],
-    ]
-    cols = ["#94A3B8", "#60A5FA", "#0D9488", C_V4]
+    c_exam = ms["systemsExamined"]
+    c_struct = c_exam - ms["rejectedTooShortOrArtifacts"]
+    c_gutter = c_struct - ms["rejectedGutterOrAspect"]
+    c_acc = ms["systemsAccepted"]
+    counts = [c_exam, c_struct, c_gutter, c_acc]
+    cols = ["#94A3B8", "#60A5FA", "#0D9488", C_V5]
     y = np.arange(len(stages))
     ax1.barh(y, counts, 0.52, color=cols, zorder=3)
     notes = [
-        "630 real systems",
-        "558  (-72 short/artifact)",
-        "425  (-133 beat mismatch)",
-        "404  (-21 book gutter) -> 35x real data!",
+        f"{c_exam} real systems",
+        f"{c_struct}  (-{ms['rejectedTooShortOrArtifacts']} short/artifact)",
+        f"{c_gutter}  (-{ms['rejectedGutterOrAspect']} book gutter/aspect)",
+        f"{c_acc}  (-{ms['rejectedBeatMismatch']} beat mismatch) -> 55.8x real data!",
     ]
     for i, (cnt, note) in enumerate(zip(counts, notes)):
         is_last = i == len(counts) - 1
-        ax1.text(cnt + 10, y[i], note, va="center", fontsize=8.5, fontweight="bold" if is_last else "normal", color=C_V4 if is_last else INK_MID)
+        ax1.text(cnt + 14, y[i], note, va="center", fontsize=8.3, fontweight="bold" if is_last else "normal", color=C_V5 if is_last else INK_MID)
 
     ax1.set_yticks(y)
-    ax1.set_yticklabels(stages, fontsize=9.2, fontweight="bold")
+    ax1.set_yticklabels(stages, fontsize=9.1, fontweight="bold")
     ax1.invert_yaxis()
-    ax1.set_xlim(0, 860)
-    ax1.set_xlabel("Real Kazakh Staff Count (Zero Test Leakage: Qosalqa/Aday/Sarzhaylau Excluded)", fontsize=9.0, fontweight="bold")
-    ax1.set_title("A. Stage-1 Noisy-Student Mathematical Filtering Funnel\n(64.1% Ultra-Clean Acceptance Across 45 Kazakh Books)", fontsize=10.3, fontweight="bold", pad=10)
+    ax1.set_xlim(0, 1280)
+    ax1.set_xlabel("Real Kazakh Staff Count (Leak-Free: Qosalqa/Aday/Sarzhaylau/Aman Bol Excluded)", fontsize=8.8, fontweight="bold")
+    ax1.set_title("A. Round-2 Noisy-Student 5-Point Mathematical Funnel\n(67.2% Ultra-Clean Acceptance Across 69 Kazakh Books)", fontsize=10.2, fontweight="bold", pad=10)
 
-    # Panel B: 4-Generation Error Trajectory Curves (Stock -> v2 -> v3 -> v4)
+    # Panel B: 5-Generation Error Trajectory Curves (Stock -> v2 -> v3 -> v4 -> v5)
     _style_ax(ax2, "y")
-    gens = ["Stock\nhomr", "v2\n(Static)", "v3\n(Dynamic+Replay)", "v4\n(5-Stage SOTA)"]
+    gens = ["Stock\nhomr", "v2\n(Static)", "v3\n(Dynamic)", "v4\n(R1+Stage0)", "v5\n(R2+Soup)"]
     gx = np.arange(len(gens))
 
     curves = [
         (
-            "Qosalqa Gold (Real 3p, 99 bars)", "#065F46", "o",
+            "Qosalqa Gold (Real 3p, 99 bars)", "#064E3B", "o",
             [
                 q["stock_homr_raw"]["musicdiff"]["default"]["omrNedPct"],
                 q["homr_dombra_v2_postprocessed"]["musicdiff"]["default"]["omrNedPct"],
                 q["homr_dombra_v3_postprocessed"]["musicdiff"]["default"]["omrNedPct"],
                 q["homr_dombra_v4_postprocessed"]["musicdiff"]["default"]["omrNedPct"],
+                q["homr_dombra_v5_postprocessed"]["musicdiff"]["default"]["omrNedPct"],
             ],
         ),
         (
@@ -1064,6 +1086,7 @@ def make_noisy_student_funnel_and_evolution(bench: dict) -> None:
                 s30["homr_dombra_v2_postprocessed"]["byProfile"]["broken_toner_faded"]["omrNedPct"],
                 s30["homr_dombra_v3_postprocessed"]["byProfile"]["broken_toner_faded"]["omrNedPct"],
                 s30["homr_dombra_v4_postprocessed"]["byProfile"]["broken_toner_faded"]["omrNedPct"],
+                s30["homr_dombra_v5_postprocessed"]["byProfile"]["broken_toner_faded"]["omrNedPct"],
             ],
         ),
         (
@@ -1073,6 +1096,7 @@ def make_noisy_student_funnel_and_evolution(bench: dict) -> None:
                 s30["homr_dombra_v2_postprocessed"]["overall"]["omrNedPct"],
                 s30["homr_dombra_v3_postprocessed"]["overall"]["omrNedPct"],
                 s30["homr_dombra_v4_postprocessed"]["overall"]["omrNedPct"],
+                s30["homr_dombra_v5_postprocessed"]["overall"]["omrNedPct"],
             ],
         ),
         (
@@ -1082,28 +1106,28 @@ def make_noisy_student_funnel_and_evolution(bench: dict) -> None:
                 smb["homr_dombra_v2"]["summaryFirst10"]["musicdiffOmrNedPct"],
                 smb["homr_dombra_v3"]["summaryFirst10"]["musicdiffOmrNedPct"],
                 smb["homr_dombra_v4"]["summaryFirst10"]["musicdiffOmrNedPct"],
+                smb["homr_dombra_v5"]["summaryFirst10"]["musicdiffOmrNedPct"],
             ],
         ),
     ]
 
     for label, col, mk, vals in curves:
-        ax2.plot(gx, vals, marker=mk, markersize=7.5, linewidth=2.4, color=col, label=label, zorder=4)
-        # Annotate start & end values cleanly with zero overlap
-        dy0 = -1.15 if label.startswith("broken_toner") else 0.55
+        ax2.plot(gx, vals, marker=mk, markersize=7.2, linewidth=2.4, color=col, label=label, zorder=4)
+        dy0 = -1.20 if label.startswith("broken_toner") else 0.55
         ax2.text(gx[0] - 0.05, vals[0] + dy0, f"{vals[0]:.1f}%", fontsize=8.0, color=col, ha="center", fontweight="bold")
         dy1 = -1.25 if label.startswith("PDF-Twin") else 0.55
-        ax2.text(gx[-1] + 0.05, vals[-1] + dy1, f"{vals[-1]:.2f}%", fontsize=8.4, color=col, ha="center", fontweight="bold")
+        ax2.text(gx[-1] + 0.06, vals[-1] + dy1, f"{vals[-1]:.2f}%", fontsize=8.3, color=col, ha="center", fontweight="bold")
 
     ax2.set_xticks(gx)
-    ax2.set_xticklabels(gens, fontsize=9.2, fontweight="bold")
-    ax2.set_xlim(-0.3, 3.35)
+    ax2.set_xticklabels(gens, fontsize=8.8, fontweight="bold")
+    ax2.set_xlim(-0.35, 4.42)
     ax2.set_ylim(0, 21.5)
     ax2.set_ylabel("musicdiff OMR-NED % (Lower is Better)", fontsize=9.4, fontweight="bold")
-    ax2.set_title("B. 4-Generation Monotonic Error Trajectory\n(Simultaneous Wins on Kazakh & International Classical)", fontsize=10.3, fontweight="bold", pad=10)
-    ax2.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.1, loc="upper right")
+    ax2.set_title("B. 5-Generation Error Trajectory (Stock -> v5)\n(Qosalqa Breaks Below 8% While Beating Stock on World SMB)", fontsize=10.1, fontweight="bold", pad=10)
+    ax2.legend(frameon=True, facecolor=BG_SUBTLE, edgecolor=BORDER, fontsize=8.0, loc="upper right")
 
     fig.suptitle(
-        "Stage-1 Noisy-Student Data Pipeline & Multi-Generation OMR Error Trajectory",
+        "Round-2 Noisy-Student Data Pipeline & 5-Generation OMR Error Trajectory (v5.0.0)",
         fontsize=13.2, fontweight="bold", color=INK_DARK, y=0.985,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.93])

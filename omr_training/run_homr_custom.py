@@ -26,11 +26,15 @@ Usage:
 from __future__ import annotations
 
 import glob
+import json
+import math
 import os
 import shutil
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from fractions import Fraction
 
 import numpy as np
 
@@ -145,95 +149,370 @@ def score_musicxml_validity(xml_path: str, dombra_mode: bool = False) -> float:
     return score
 
 
-def _install_constrained_decoder(dombra_mode: bool) -> None:
-    """Monkey-patch `ScoreDecoder.generate` cleanly with grammar-constrained logit masking."""
+def token_duration_fraction(rhythm_tok: str) -> Fraction:
+    """Parse exact musical duration (in whole notes) of a homr rhythm token; 0 for grace/non-timed."""
+    if not (rhythm_tok.startswith("note_") or rhythm_tok.startswith("rest_")):
+        return Fraction(0)
+    body = rhythm_tok.split("_", 1)[1]
+    if "G" in body or body.endswith("m"):
+        return Fraction(0)
+    dots = body.count(".")
+    num_str = body.rstrip(".")
+    if not num_str.isdigit():
+        return Fraction(0)
+    val = int(num_str)
+    base = Fraction(2, 1) if val == 0 else Fraction(1, val)
+    if dots == 1:
+        return base * Fraction(3, 2)
+    if dots == 2:
+        return base * Fraction(7, 4)
+    return base
+
+
+def score_measure_beat_coherence(
+    bar_dur: Fraction,
+    denom: int,
+    prev_bar_dur: Fraction | None,
+    bar_index: int,
+    saw_time_sig: bool = False,
+) -> float:
+    """
+    Musical-validity score applied when a single-staff beam closes a measure (`barline`).
+    Skips measure 0 (allows pickup/anacrusis) and distinguishes legitimate meter changes
+    (`saw_time_sig=True`) from accidental dropped/inserted notes (`saw_time_sig=False`
+    with `bar_dur != prev_bar_dur`) as well as broken fractional bars.
+    """
+    if bar_index == 0 or bar_dur <= 0:
+        return 0.0
+    unit_denom = denom if denom > 0 else 8
+    beats_in_unit = bar_dur * unit_denom
+    if beats_in_unit.denominator != 1 and (bar_dur * 8).denominator != 1:
+        return -3.50
+    if not saw_time_sig and prev_bar_dur is not None:
+        if bar_dur == prev_bar_dur:
+            return 0.85
+        # Accidental meter drift without a printed time signature change!
+        return -1.80
+    return 0.45 if beats_in_unit.denominator == 1 else 0.05
+
+
+def _log_softmax_1d(logits: np.ndarray) -> np.ndarray:
+    x = logits.astype(np.float32, copy=False)
+    m = float(np.max(x))
+    shifted = x - m
+    lse = m + float(np.log(np.sum(np.exp(np.clip(shifted, -60.0, 0.0)))))
+    return x - lse
+
+
+@dataclass
+class _BeamHyp:
+    score: float
+    cache: list
+    last_rhythm: int
+    last_pitch: int
+    last_lift: int
+    last_art: int
+    last_slur: int
+    symbols: list = field(default_factory=list)
+    bar_dur: Fraction = field(default_factory=lambda: Fraction(0))
+    prev_bar_dur: Fraction | None = None
+    bar_count: int = 0
+    denom: int = 0
+    saw_time_sig: bool = False
+    is_grand_staff: bool = False
+    in_chord: bool = False
+    entropy_sum: float = 0.0
+    low_conf_steps: int = 0
+    finished: bool = False
+
+
+def _install_constrained_decoder(
+    dombra_mode: bool,
+    beam_size: int = 1,
+    uncertainty_log: list[dict] | None = None,
+) -> None:
+    """
+    Monkey-patch `ScoreDecoder.generate` cleanly with:
+      - Grand-staff-safe grammar-constrained logit masking
+      - Optional Adaptive Entropy-Triggered Beat-Aware Beam Search (`beam_size > 1`)
+      - Optional per-staff Active Learning uncertainty telemetry (`uncertainty_log`)
+    """
     import homr.transformer.decoder_inference as dec_mod
     from homr.transformer.vocabulary import EncodedSymbol
 
+    def _run_step(decoder, hyp: _BeamHyp, step: int, ctx, kv_input_names, output_names):
+        decoder.io_binding.bind_cpu_input("rhythms", np.array([[hyp.last_rhythm]], dtype=np.int64))
+        decoder.io_binding.bind_cpu_input("pitchs", np.array([[hyp.last_pitch]], dtype=np.int64))
+        decoder.io_binding.bind_cpu_input("lifts", np.array([[hyp.last_lift]], dtype=np.int64))
+        decoder.io_binding.bind_cpu_input("articulations", np.array([[hyp.last_art]], dtype=np.int64))
+        decoder.io_binding.bind_cpu_input("slurs", np.array([[hyp.last_slur]], dtype=np.int64))
+        decoder.io_binding.bind_cpu_input("context", ctx)
+        decoder.io_binding.bind_cpu_input("cache_len", np.array([step], dtype=np.int64))
+        for name, cache_val in zip(kv_input_names, hyp.cache, strict=True):
+            decoder.io_binding.bind_ortvalue_input(name, cache_val)
+        for name in output_names:
+            decoder.io_binding.bind_output(name, decoder.device, decoder.device_id)
+        decoder.net.run_with_iobinding(iobinding=decoder.io_binding)
+        outputs = decoder.io_binding.get_outputs()
+        return (
+            outputs[0].numpy()[0, -1, :],
+            outputs[1].numpy()[0, -1, :],
+            outputs[2].numpy()[0, -1, :],
+            outputs[3].numpy()[0, -1, :],
+            outputs[4].numpy()[0, -1, :],
+            outputs[5].numpy()[0, -1, :],
+            outputs[6].numpy(),
+            outputs[7:],
+        )
+
     def constrained_generate(self, start_tokens, nonote_tokens, **kwargs):
         mask_fn = build_grammar_mask_fn(self.config.rhythm_vocab, dombra_mode=dombra_mode)
+        bar_toks = {"barline", "doublebarline", "bolddoublebarline", "repeatEnd", "repeatEndStart"}
+        dur_cache = {idx: token_duration_fraction(tok) for tok, idx in self.config.rhythm_vocab.items()}
 
-        num_dims = len(start_tokens.shape)
-        if num_dims == 1:
+        if len(start_tokens.shape) == 1:
             start_tokens = start_tokens[None, :]
 
-        out_rhythm = start_tokens
-        out_pitch = nonote_tokens
-        out_lift = nonote_tokens
-        out_articulations = nonote_tokens
-        out_slurs = nonote_tokens
-        cache, kv_input_names, kv_output_names = self.init_cache()
+        init_cache, kv_input_names, kv_output_names = self.init_cache()
         output_names = self.output_names + kv_output_names
         context = kwargs["context"]
         context_reduced = kwargs["context"][:, :1]
-        symbols: list[EncodedSymbol] = []
-        prev_rhythm_id = int(start_tokens[0, -1])
+
+        init_hyp = _BeamHyp(
+            score=0.0,
+            cache=init_cache,
+            last_rhythm=int(start_tokens[0, -1]),
+            last_pitch=int(nonote_tokens[0, -1]),
+            last_lift=int(nonote_tokens[0, -1]),
+            last_art=int(nonote_tokens[0, -1]),
+            last_slur=int(nonote_tokens[0, -1]),
+        )
+
+        # Fast path for beam_size <= 1 (exact greedy + grammar constraints + uncertainty stats)
+        if beam_size <= 1:
+            hyp = init_hyp
+            for step in range(self.max_seq_len):
+                ctx = context if step == 0 else context_reduced
+                r_raw, p_raw, l_raw, pos_raw, a_raw, s_raw, attn, next_cache = _run_step(
+                    self, hyp, step, ctx, kv_input_names, output_names
+                )
+                r_logits = mask_fn(r_raw, hyp.last_rhythm, step)
+                if uncertainty_log is not None:
+                    r_lp = _log_softmax_1d(r_logits)
+                    r_p = np.exp(np.clip(r_lp, -40.0, 0.0))
+                    ent = float(-np.sum(r_p * np.clip(r_lp, -40.0, 0.0)))
+                    hyp.entropy_sum += ent
+                    if float(r_p.max()) < 0.85:
+                        hyp.low_conf_steps += 1
+                r_id = int(r_logits.argmax())
+                if r_id == self.eos_token:
+                    break
+                p_id = int(p_raw.argmax())
+                l_id = int(l_raw.argmax())
+                pos_id = int(pos_raw.argmax())
+                a_id = int(a_raw.argmax())
+                s_id = int(s_raw.argmax())
+
+                hyp.symbols.append(
+                    EncodedSymbol(
+                        rhythm=self.inv_rhythm_vocab[r_id],
+                        pitch=self.inv_pitch_vocab[p_id],
+                        lift=self.inv_lift_vocab[l_id],
+                        articulation=self.inv_articulation_vocab[a_id],
+                        slur=self.inv_slur_vocab[s_id],
+                        position=self.inv_position_vocab[pos_id],
+                        coordinates=attn,
+                    )
+                )
+                hyp.cache = next_cache
+                hyp.last_rhythm, hyp.last_pitch, hyp.last_lift, hyp.last_art, hyp.last_slur = (
+                    r_id, p_id, l_id, a_id, s_id
+                )
+
+            if uncertainty_log is not None:
+                n_s = max(1, len(hyp.symbols))
+                uncertainty_log.append({
+                    "symbols": len(hyp.symbols),
+                    "meanEntropy": round(hyp.entropy_sum / n_s, 4),
+                    "lowConfSteps": hyp.low_conf_steps,
+                    "lowConfRatio": round(hyp.low_conf_steps / n_s, 4),
+                })
+            return hyp.symbols
+
+        # Adaptive Entropy-Triggered Beat-Aware Beam Search (K = beam_size)
+        active: list[_BeamHyp] = [init_hyp]
+        finished: list[_BeamHyp] = []
 
         for step in range(self.max_seq_len):
-            x_lift = out_lift[:, -1:]
-            x_pitch = out_pitch[:, -1:]
-            x_rhythm = out_rhythm[:, -1:]
-            x_articulations = out_articulations[:, -1:]
-            x_slurs = out_slurs[:, -1:]
-
+            if not active:
+                break
             ctx = context if step == 0 else context_reduced
-            self.io_binding.bind_cpu_input("rhythms", x_rhythm)
-            self.io_binding.bind_cpu_input("pitchs", x_pitch)
-            self.io_binding.bind_cpu_input("lifts", x_lift)
-            self.io_binding.bind_cpu_input("articulations", x_articulations)
-            self.io_binding.bind_cpu_input("slurs", x_slurs)
-            self.io_binding.bind_cpu_input("context", ctx)
-            self.io_binding.bind_cpu_input("cache_len", np.array([step], dtype=np.int64))
-            for name, cache_val in zip(kv_input_names, cache, strict=True):
-                self.io_binding.bind_ortvalue_input(name, cache_val)
-            for name in output_names:
-                self.io_binding.bind_output(name, self.device, self.device_id)
+            candidates: list[_BeamHyp] = []
 
-            self.net.run_with_iobinding(iobinding=self.io_binding)
-            outputs = self.io_binding.get_outputs()
-            cache = outputs[7:]
+            for hyp in active:
+                r_raw, p_raw, l_raw, pos_raw, a_raw, s_raw, attn, next_cache = _run_step(
+                    self, hyp, step, ctx, kv_input_names, output_names
+                )
+                r_logits = mask_fn(r_raw, hyp.last_rhythm, step)
+                r_lp = _log_softmax_1d(r_logits)
+                p_lp = _log_softmax_1d(p_raw)
+                l_lp = _log_softmax_1d(l_raw)
+                pos_lp = _log_softmax_1d(pos_raw)
 
-            rhythmsp = outputs[0].numpy()
-            pitchsp = outputs[1].numpy()
-            liftsp = outputs[2].numpy()
-            positionsp = outputs[3].numpy()
-            articulationsp = outputs[4].numpy()
-            slursp = outputs[5].numpy()
-            attention = outputs[6].numpy()
+                r_probs = np.exp(np.clip(r_lp, -40.0, 0.0))
+                ent = float(-np.sum(r_probs * np.clip(r_lp, -40.0, 0.0)))
+                top_r_ids = np.argsort(r_lp)[-3:][::-1]
+                p1 = float(r_probs[top_r_ids[0]])
+                low_conf = 1 if p1 < 0.85 else 0
 
-            # Apply grammar constraints to rhythm logits before argmax
-            r_logits = mask_fn(rhythmsp[0, -1, :], prev_rhythm_id, step)
-            r_id = int(r_logits.argmax())
-            prev_rhythm_id = r_id
+                # Adaptive branching: fan out whenever decoder confidence drops below label-smoothing peak (~0.88)
+                if p1 >= 0.88:
+                    r_choices = [int(top_r_ids[0])]
+                elif p1 >= 0.65:
+                    r_choices = [int(top_r_ids[0]), int(top_r_ids[1])]
+                else:
+                    r_choices = [int(top_r_ids[0]), int(top_r_ids[1]), int(top_r_ids[2])]
 
-            rhythm_sample = np.array([[r_id]])
-            pitch_sample = np.array([[pitchsp[:, -1, :].argmax()]])
-            lift_sample = np.array([[liftsp[:, -1, :].argmax()]])
-            articulation_sample = np.array([[articulationsp[:, -1, :].argmax()]])
-            slur_sample = np.array([[slursp[:, -1, :].argmax()]])
-            position_sample = np.array([[positionsp[:, -1, :].argmax()]])
+                p_top2 = np.argsort(p_lp)[-2:][::-1]
+                p_prob1 = float(math.exp(max(-40.0, float(p_lp[p_top2[0]]))))
+                l_id = int(l_lp.argmax())
+                pos_id = int(pos_lp.argmax())
+                a_id = int(a_raw.argmax())
+                s_id = int(s_raw.argmax())
 
-            if r_id == self.eos_token:
+                # Build (r_id, p_id) candidate pairs
+                rp_pairs: list[tuple[int, int]] = []
+                for rid in r_choices:
+                    if float(r_lp[rid]) < -1e4:
+                        continue
+                    rp_pairs.append((rid, int(p_top2[0])))
+                    # On uncertain pitch (e.g. dense thick_press noteheads), also explore 2nd pitch for top rhythm
+                    if rid == int(top_r_ids[0]) and p_prob1 < 0.72 and self.inv_rhythm_vocab[rid].startswith("note_"):
+                        rp_pairs.append((rid, int(p_top2[1])))
+
+                for r_id, p_id in rp_pairs:
+                    step_lp = (
+                        float(r_lp[r_id])
+                        + 0.45 * float(p_lp[p_id])
+                        + 0.20 * float(l_lp[l_id])
+                        + 0.10 * float(pos_lp[pos_id])
+                    )
+                    if r_id == self.eos_token:
+                        fin = _BeamHyp(
+                            score=hyp.score + step_lp,
+                            cache=[],
+                            last_rhythm=r_id,
+                            last_pitch=p_id,
+                            last_lift=l_id,
+                            last_art=a_id,
+                            last_slur=s_id,
+                            symbols=list(hyp.symbols),
+                            bar_dur=hyp.bar_dur,
+                            prev_bar_dur=hyp.prev_bar_dur,
+                            bar_count=hyp.bar_count,
+                            denom=hyp.denom,
+                            is_grand_staff=hyp.is_grand_staff,
+                            in_chord=False,
+                            entropy_sum=hyp.entropy_sum + ent,
+                            low_conf_steps=hyp.low_conf_steps + low_conf,
+                            finished=True,
+                        )
+                        finished.append(fin)
+                        continue
+
+                    r_tok = self.inv_rhythm_vocab[r_id]
+                    pos_tok = self.inv_position_vocab[pos_id]
+                    is_grand = hyp.is_grand_staff or pos_tok in ("lower", "lower2")
+                    denom = hyp.denom
+                    saw_ts = hyp.saw_time_sig
+                    if r_tok.startswith("timeSignature/"):
+                        saw_ts = True
+                        try:
+                            denom = int(r_tok.split("/", 1)[1])
+                        except ValueError:
+                            pass
+
+                    bar_dur = hyp.bar_dur
+                    prev_bar_dur = hyp.prev_bar_dur
+                    bar_count = hyp.bar_count
+                    in_chord = hyp.in_chord
+                    beat_bonus = 0.0
+
+                    if r_tok == "chord":
+                        in_chord = True
+                    elif r_tok in bar_toks:
+                        if not is_grand and bar_dur > 0:
+                            beat_bonus = score_measure_beat_coherence(
+                                bar_dur, denom, prev_bar_dur, bar_count, saw_time_sig=saw_ts
+                            )
+                        if bar_dur > 0:
+                            prev_bar_dur = bar_dur
+                            bar_count += 1
+                            bar_dur = Fraction(0)
+                        saw_ts = False
+                        in_chord = False
+                    else:
+                        if not in_chord and pos_tok in ("upper", "."):
+                            bar_dur = bar_dur + dur_cache[r_id]
+                        in_chord = False
+
+                    sym = EncodedSymbol(
+                        rhythm=r_tok,
+                        pitch=self.inv_pitch_vocab[p_id],
+                        lift=self.inv_lift_vocab[l_id],
+                        articulation=self.inv_articulation_vocab[a_id],
+                        slur=self.inv_slur_vocab[s_id],
+                        position=pos_tok,
+                        coordinates=attn,
+                    )
+                    candidates.append(
+                        _BeamHyp(
+                            score=hyp.score + step_lp + beat_bonus,
+                            cache=next_cache,
+                            last_rhythm=r_id,
+                            last_pitch=p_id,
+                            last_lift=l_id,
+                            last_art=a_id,
+                            last_slur=s_id,
+                            symbols=hyp.symbols + [sym],
+                            bar_dur=bar_dur,
+                            prev_bar_dur=prev_bar_dur,
+                            bar_count=bar_count,
+                            denom=denom,
+                            saw_time_sig=saw_ts,
+                            is_grand_staff=is_grand,
+                            in_chord=in_chord,
+                            entropy_sum=hyp.entropy_sum + ent,
+                            low_conf_steps=hyp.low_conf_steps + low_conf,
+                        )
+                    )
+
+            candidates.sort(key=lambda h: h.score, reverse=True)
+            # Prune beams that fall far behind the leader (> 6.0 log-prob) while keeping beat-repair alternatives alive
+            if candidates:
+                lead = candidates[0].score
+                active = [c for c in candidates[:beam_size] if c.score >= lead - 6.0]
+            else:
+                active = []
+
+            # Stop early if we already have beam_size finished hypotheses beating all active beams
+            if len(finished) >= beam_size and (not active or max(f.score for f in finished) >= active[0].score + 1.0):
                 break
 
-            symbols.append(
-                EncodedSymbol(
-                    rhythm=dec_mod.detokenize(rhythm_sample, self.inv_rhythm_vocab)[0],
-                    pitch=dec_mod.detokenize(pitch_sample, self.inv_pitch_vocab)[0],
-                    lift=dec_mod.detokenize(lift_sample, self.inv_lift_vocab)[0],
-                    articulation=dec_mod.detokenize(articulation_sample, self.inv_articulation_vocab)[0],
-                    slur=dec_mod.detokenize(slur_sample, self.inv_slur_vocab)[0],
-                    position=dec_mod.detokenize(position_sample, self.inv_position_vocab)[0],
-                    coordinates=attention,
-                )
-            )
-            out_lift = np.concatenate((out_lift, lift_sample), axis=-1)
-            out_pitch = np.concatenate((out_pitch, pitch_sample), axis=-1)
-            out_rhythm = np.concatenate((out_rhythm, rhythm_sample), axis=-1)
-            out_articulations = np.concatenate((out_articulations, articulation_sample), axis=-1)
-            out_slurs = np.concatenate((out_slurs, slur_sample), axis=-1)
-
-        return symbols
+        pool = finished if finished else active
+        if not pool:
+            return []
+        best = max(pool, key=lambda h: h.score / max(1.0, (len(h.symbols) + 1) ** 0.85))
+        if uncertainty_log is not None:
+            n_s = max(1, len(best.symbols))
+            uncertainty_log.append({
+                "symbols": len(best.symbols),
+                "meanEntropy": round(best.entropy_sum / n_s, 4),
+                "lowConfSteps": best.low_conf_steps,
+                "lowConfRatio": round(best.low_conf_steps / n_s, 4),
+                "beamScore": round(best.score, 3),
+            })
+        return best.symbols
 
     dec_mod.ScoreDecoder.generate = constrained_generate
 
@@ -242,6 +521,15 @@ def _extract_flag(args: list[str], flag: str) -> tuple[bool, list[str]]:
     if flag in args:
         return True, [a for a in args if a != flag]
     return False, args
+
+
+def _extract_opt(args: list[str], flag: str, default: str | None = None) -> tuple[str | None, list[str]]:
+    if flag in args:
+        idx = args.index(flag)
+        if idx + 1 >= len(args):
+            raise SystemExit(f"Missing value after {flag}")
+        return args[idx + 1], args[:idx] + args[idx + 2 :]
+    return default, args
 
 
 def _preprocess_inputs_for_restore(homr_args: list[str], tmp_dir: str, force: bool = False) -> tuple[list[str], list[tuple[str, str]]]:
@@ -309,6 +597,9 @@ def main() -> None:
     constrained, homr_args = _extract_flag(homr_args, "--constrained-decoding")
     dombra_mode, homr_args = _extract_flag(homr_args, "--dombra-mode")
     use_tta, homr_args = _extract_flag(homr_args, "--tta")
+    beam_str, homr_args = _extract_opt(homr_args, "--beam-size", "1")
+    beam_size = max(1, int(beam_str or "1"))
+    unc_json, homr_args = _extract_opt(homr_args, "--uncertainty-json", None)
 
     if not os.path.isdir(weights_dir):
         raise SystemExit(f"Weights directory not found: {weights_dir}")
@@ -380,9 +671,14 @@ def main() -> None:
 
         dec_mod.get_decoder = patched_get_decoder
 
-    # 3. Optional Grammar-Constrained Decoding (+ optional Dombra treble prior)
-    if constrained or dombra_mode:
-        _install_constrained_decoder(dombra_mode=dombra_mode)
+    # 3. Optional Grammar-Constrained Decoding + Beat-Aware Beam Search + Uncertainty telemetry
+    uncertainty_log: list[dict] | None = [] if unc_json else None
+    if constrained or dombra_mode or beam_size > 1 or uncertainty_log is not None:
+        _install_constrained_decoder(
+            dombra_mode=dombra_mode,
+            beam_size=beam_size,
+            uncertainty_log=uncertainty_log,
+        )
 
     import homr.main as homr_main
 
@@ -390,13 +686,21 @@ def main() -> None:
 
     print(
         f"[homr-custom] Weights={os.path.basename(weights_dir)} | "
-        f"auto_restore={auto_restore} | constrained={constrained} | dombra_mode={dombra_mode} | tta={use_tta}",
+        f"auto_restore={auto_restore} | constrained={constrained} | dombra_mode={dombra_mode} | "
+        f"beam={beam_size} | tta={use_tta}",
         flush=True,
     )
+
+    def _flush_uncertainty() -> None:
+        if unc_json and uncertainty_log is not None:
+            os.makedirs(os.path.dirname(os.path.abspath(unc_json)), exist_ok=True)
+            with open(unc_json, "w", encoding="utf-8") as uf:
+                json.dump(uncertainty_log, uf, ensure_ascii=False, indent=2)
 
     if not auto_restore and not use_tta:
         sys.argv = ["homr", *homr_args]
         homr_main.main()
+        _flush_uncertainty()
         return
 
     with tempfile.TemporaryDirectory(prefix="homr_v4_run_") as tmp_dir:
@@ -432,6 +736,7 @@ def main() -> None:
                             print(f"[homr-custom] TTA kept view-1 ({s1:.1f} >= {s2:.1f})", flush=True)
                     except Exception as e:
                         print(f"[homr-custom] TTA pass-2 skipped: {e}", flush=True)
+        _flush_uncertainty()
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRAIN_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPE_DIR = os.path.join(REPO_ROOT, "omr_pipeline")
 
-EXCLUDED_TEST_TITLES = ("қосалқа", "адай", "саржайлау", "сарыжайлау")
+EXCLUDED_TEST_TITLES = ("қосалқа", "адай", "саржайлау", "сарыжайлау", "аман бол")
 
 
 def select_diverse_leak_free_kui_ids(max_books: int = 45, max_pages_total: int = 90) -> list[dict]:
@@ -71,11 +71,11 @@ def select_diverse_leak_free_kui_ids(max_books: int = 45, max_pages_total: int =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Mine leak-free Noisy Student real Kazakh staves on Colab T4")
-    parser.add_argument("--weights-dir", default=os.path.join(REPO_ROOT, "models", "homr_dombra_v3"))
-    parser.add_argument("--max-books", type=int, default=45)
-    parser.add_argument("--max-pages", type=int, default=85)
-    parser.add_argument("--session", default="homr-mine")
-    parser.add_argument("--out-dir", default=os.path.join(TRAIN_DIR, "noisy_student_real"))
+    parser.add_argument("--weights-dir", default=os.path.join(REPO_ROOT, "models", "homr_dombra_v4"))
+    parser.add_argument("--max-books", type=int, default=95)
+    parser.add_argument("--max-pages", type=int, default=140)
+    parser.add_argument("--session", default="homr-mine-r2")
+    parser.add_argument("--out-dir", default=os.path.join(TRAIN_DIR, "noisy_student_real_r2"))
     args = parser.parse_args()
 
     picks = select_diverse_leak_free_kui_ids(max_books=args.max_books, max_pages_total=args.max_pages)
@@ -169,7 +169,7 @@ def main() -> None:
                     "run_stream([venv_py, '-u', '/content/colab_mine_worker.py'])\n"
                 )
 
-            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "1800", "-f", launch_py], check=True)
+            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "2700", "-f", launch_py], check=True)
             dl_zip = os.path.join(tmp, "noisy_student_mined.zip")
             subprocess.run(["colab", "download", "-s", args.session, "/content/noisy_student_mined.zip", dl_zip], check=True)
             if os.path.exists(args.out_dir):

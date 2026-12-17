@@ -255,6 +255,28 @@
       color: #FFFFFF;
       border-color: var(--ink);
     }
+    .filter-btn.filter-al {
+      grid-column: 1 / -1;
+      border-style: dashed;
+    }
+    .al-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: #FEF3C7;
+      color: #92400E;
+      border: 1px solid #FDE68A;
+      margin-left: 8px;
+    }
+    .al-badge.low {
+      background: #ECFDF5;
+      color: #065F46;
+      border-color: #A7F3D0;
+    }
 
     .sys-list {
       display: flex;
@@ -703,6 +725,7 @@
         <button class="filter-btn" data-filter="unreviewed" type="button">Қалған</button>
         <button class="filter-btn" data-filter="error" type="button">Қателер</button>
         <button class="filter-btn" data-filter="ok" type="button">Дұрыс</button>
+        <button class="filter-btn filter-al" data-filter="uncertain" type="button" title="Декодер сенімсіздігі жоғары жолдардан бастап сұрыптау">Қиын жолдар (AL)</button>
       </div>
 
       <div class="sys-list" id="sysRailList"></div>
@@ -979,6 +1002,14 @@
 
     function getFilteredSystems() {
       if (!state.score) return [];
+      if (state.filter === "uncertain") {
+        return [...state.score.systems].sort((a, b) => {
+          const ea = a.uncertainty ? Number(a.uncertainty.meanEntropy || 0) : 0;
+          const eb = b.uncertainty ? Number(b.uncertainty.meanEntropy || 0) : 0;
+          if (eb !== ea) return eb - ea;
+          return a.id - b.id;
+        });
+      }
       return state.score.systems.filter(s => {
         const v = getSysVerdict(s.id);
         if (state.filter === "all") return true;
@@ -1018,12 +1049,15 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "sys-nav-item" + (s.id === state.activeSysId ? " active" : "");
+        const uncHint = state.filter === "uncertain" && s.uncertainty
+          ? `<span class="range">H=${Number(s.uncertainty.meanEntropy).toFixed(2)}</span>`
+          : (errMeasures > 0 ? `<span class="err-count">${errMeasures}</span>` : `<span class="range">Т.${s.startMeasure}–${s.endMeasure}</span>`);
         btn.innerHTML = `
           <span class="left">
             <span class="dot ${v}"></span>
             <span>Жол ${s.id}</span>
           </span>
-          ${errMeasures > 0 ? `<span class="err-count">${errMeasures}</span>` : `<span class="range">Т.${s.startMeasure}–${s.endMeasure}</span>`}
+          ${uncHint}
         `;
         btn.addEventListener("click", () => selectSystem(s.id));
         rail.appendChild(btn);
@@ -1134,11 +1168,15 @@
         `;
       }).join("");
 
+      const alBadgeHtml = sys.uncertainty
+        ? `<span class="al-badge${sys.uncertainty.rank > 6 ? " low" : ""}" title="Active Learning декодер энтропиясы (H=${Number(sys.uncertainty.meanEntropy).toFixed(3)}, күмәнді қадамдар: ${sys.uncertainty.lowConfSteps})">AL #${sys.uncertainty.rank} · H=${Number(sys.uncertainty.meanEntropy).toFixed(2)}</span>`
+        : "";
+
       card.innerHTML = `
         <div class="card-head">
           <div class="card-title">
             <span class="num">Жол ${sys.id} / ${state.score.totalSystems}</span>
-            <span class="info">Бет ${sys.page}, жол ${sys.row} — Тактілер ${sys.startMeasure}–${sys.endMeasure}</span>
+            <span class="info">Бет ${sys.page}, жол ${sys.row} — Тактілер ${sys.startMeasure}–${sys.endMeasure}</span>${alBadgeHtml}
           </div>
           <div class="verdict-group">
             <button type="button" class="btn-play">${ICONS.play}<span>Тыңдау</span></button>

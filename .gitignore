@@ -18,12 +18,14 @@ models/*/*.onnx
 models/*/*.zip
 models/*/*.pth
 models/homr_dombra_v1/
+models/homr_dombra_v5_r2_single/
 omr_training/build_pack_*/
 omr_training/*.zip
 
 # Private repo cache, mined real scans & local review renders
 omr_pipeline/repo_cache/
 omr_training/noisy_student_real/
+omr_training/noisy_student_real_r2/
 omr_review_app/data/
 omr_output/*
 !omr_output/qosalqa_homr/

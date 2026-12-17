@@ -1,6 +1,6 @@
-# World-Standard & Kazakh Dombra OMR Benchmark Report (Stock vs v2 vs v3 vs v4)
+# World-Standard & Kazakh Dombra OMR Benchmark Report (Stock vs v2 vs v3 vs v4 vs v5)
 
-This report compares **Stock `homr`** (`pytorch_model_617`), **`homr_dombra_v2`** (1,200 static PDF-twin staves), **`homr_dombra_v3`** (3,000 dynamic PDF-twin staves + 32 real Kazakh book textures + 450 `PRAIG/grandstaff` replay + Scheduled Sampling), and **`homr_dombra_v4`** (full 5-stage modular architecture: Stage-0 Adaptive 5-Line Comb Scan Restorer + Stage-1 404 real leak-free Noisy-Student Kazakh staves from 44 books + Stage-2 Dynamic PDF-Twin + 500 `PRAIG/grandstaff` replay + Top-3 Model Soup + Stage-3 Grand-Staff-Safe Grammar-Constrained Decoding + Stage-4 Kazakh `П`/`V` Bowing Detector) across 5 international and Kazakh dombra OMR benchmarks.
+This report compares **Stock `homr`** (`pytorch_model_617`), **`homr_dombra_v2`** (1,200 static PDF-twin staves), **`homr_dombra_v3`** (3,000 dynamic PDF-twin staves + 32 real Kazakh book textures + 450 `PRAIG/grandstaff` replay + Scheduled Sampling), **`homr_dombra_v4`** (5-stage architecture + Stage-0 Adaptive 5-Line Comb Restorer + Round-1 404 real Noisy-Student staves from 44 books + 500 GrandStaff replay + Stage-4 `П`/`V` bowing), and **`homr_dombra_v5`** (31 human-verified gold staves across Dina & Kurmangazy + Round-2 638 leak-free real Noisy-Student staves across 69 Kazakh books + 650 `PRAIG/grandstaff` replay + Beat-Aware Beam Search & Active Learning telemetry + Cross-Generation Model Soup `0.65 * v4 + 0.35 * v5_r2`) across 5 international and Kazakh dombra OMR benchmarks.
 
 Raw machine-readable results: [`results/world_benchmark_results.json`](results/world_benchmark_results.json).
 
@@ -33,15 +33,17 @@ Dataset: Hugging Face [`PRAIG/SMB`](https://huggingface.co/datasets/PRAIG/SMB) (
 | **SMB-10** | Stock `homr` | 10/10 | `13.87%` | `16.53%` | `9.06%` | `8.63%` | **`7.97%`** | **`8.91%`** | `12.60%` |
 | **SMB-10** | `homr_dombra_v2` | 10/10 | `15.18%` | `16.66%` | `9.36%` | `8.34%` | `8.06%` | `9.07%` | **`12.48%`** |
 | **SMB-10** | `homr_dombra_v3` | 10/10 | `14.81%` | `16.26%` | `8.82%` | `8.30%` | `8.00%` | `9.16%` | `12.54%` |
-| **SMB-10** | **`homr_dombra_v4`** | 10/10 | **`12.95%`** (-0.92%) | **`16.09%`** (-0.44%) | **`8.67%`** | **`8.28%`** | `8.03%` | `9.01%` | `12.55%` |
+| **SMB-10** | `homr_dombra_v4` | 10/10 | **`12.95%`** (-0.92%) | **`16.09%`** (-0.44%) | **`8.67%`** | **`8.28%`** | `8.03%` | `9.01%` | `12.55%` |
+| **SMB-10** | **`homr_dombra_v5`** | 10/10 | **`13.03%`** (-0.84%) | **`16.13%`** (-0.40%) | `8.70%` | `8.30%` | `8.05%` | `9.01%` | `12.51%` |
 | **SMB-20** | Stock `homr` | 20/20 | `17.99%` | `20.27%` | `6.96%` | `6.18%` | **`5.51%`** | **`12.57%`** | `9.80%` |
 | **SMB-20** | `homr_dombra_v2` | 20/20 | `19.41%` | `20.43%` | `7.34%` | `5.80%` | `5.61%` | `12.65%` | `9.76%` |
-| **SMB-20** | `homr_dombra_v3` | 20/20 | `18.08%` | `19.89%` | `6.68%` | `5.77%` | `5.52%` | `12.70%` | **`9.75%`** |
-| **SMB-20** | **`homr_dombra_v4`** | 20/20 | **`17.26%`** (-0.73%) | **`19.74%`** (-0.53%) | **`6.60%`** | **`5.74%`** | `5.67%` | `12.59%` | `9.76%` |
+| **SMB-20** | `homr_dombra_v3` | 20/20 | `18.08%` | `19.89%` | `6.68%` | `5.77%` | `5.52%` | `12.70%` | `9.75%` |
+| **SMB-20** | `homr_dombra_v4` | 20/20 | **`17.26%`** (-0.73%) | **`19.74%`** (-0.53%) | **`6.60%`** | **`5.74%`** | `5.67%` | `12.59%` | `9.76%` |
+| **SMB-20** | **`homr_dombra_v5`** | 20/20 | **`17.26%`** (-0.73%) | `19.78%` (-0.49%) | `6.62%` | `5.76%` | `5.72%` | `12.60%` | **`9.74%`** |
 
 Reference external baselines on SMB-10 (`liebharc/homr/Benchmark.md`): `oemer`: `77.3%` (`musicdiff`) / `38.0%` (native); `transcoda`: `78.8%` / `50.1%`; `SMT`: `101.4%` / `75.6%`.
 
-**Finding:** **`homr_dombra_v4` sets new all-time bests on BOTH `musicdiff` OMR-NED and Native Token NED across SMB-10 (`12.95%` / `16.09%`) and SMB-20 (`17.26%` / `19.74%`)**, beating Stock `homr` by `-0.92 pp` on SMB-10 `musicdiff` and `-0.73 pp` on SMB-20 `musicdiff`.
+**Finding:** **`homr_dombra_v5` ties our all-time best `17.26%` `musicdiff` OMR-NED on SMB-20 (`-0.73 pp` vs Stock) and scores `13.03%` on SMB-10 (`-0.84 pp` vs Stock)** while setting a new all-time best on SMB-20 Slur NED (`9.74%`).
 
 <p align="center">
   <img src="../docs/assets/world_leaderboard_chart.png" alt="Global OMR Leaderboard — ISMIR 2025 PRAIG/SMB-10 & Polish-Scores" width="100%" />
@@ -58,11 +60,12 @@ Dataset: Hugging Face [`btrkeks/polish-scores`](https://huggingface.co/datasets/
 | **First 20 pages** | Stock `homr` | 20/20 | `19.46%` | `11.47%` | `6.35%` | **`4.62%`** | `4.18%` | `4.52%` | **`6.82%`** |
 | **First 20 pages** | `homr_dombra_v2` | 20/20 | `18.94%` | **`11.23%`** | **`6.18%`** | `4.73%` | `4.23%` | **`4.43%`** | `6.88%` |
 | **First 20 pages** | `homr_dombra_v3` | 20/20 | `18.56%` | `11.30%` | `6.33%` | `4.74%` | **`4.12%`** | `4.48%` | `6.94%` |
-| **First 20 pages** | **`homr_dombra_v4`** | 20/20 | **`18.55%`** (-0.91%) | `11.40%` | `6.38%` | `4.64%` | `4.13%` | `4.48%` | `7.02%` |
+| **First 20 pages** | `homr_dombra_v4` | 20/20 | **`18.55%`** (-0.91%) | `11.40%` | `6.38%` | `4.64%` | `4.13%` | `4.48%` | `7.02%` |
+| **First 20 pages** | **`homr_dombra_v5`** | 20/20 | **`18.59%`** (-0.87%) | **`11.38%`** | `6.38%` | `4.71%` | `4.19%` | `4.49%` | `7.00%` |
 
 Reference external baselines (`liebharc/homr/Benchmark.md`): `copisteria`: `26.4%` (`musicdiff`), `transcoda`: `52.6%`.
 
-**Finding:** `homr_dombra_v4` achieves **`18.55%` `musicdiff` OMR-NED** (`-0.91 pp` better than Stock `homr`), proving zero catastrophic forgetting across classical European multi-clef literature.
+**Finding:** `homr_dombra_v5` achieves **`18.59%` `musicdiff` OMR-NED** (`-0.87 pp` vs Stock), improves Polish-Scores Native NED over both Stock and v4 (`11.47% -> 11.40% -> 11.38%`), and sets a **new all-time record on the first 10 pages (`24.60%` vs `26.88%` Stock, `-2.28 pp`)**.
 
 <p align="center">
   <img src="../docs/assets/per_sample_distributions.png" alt="Per-Page Head-to-Head Scatter Plot across 40 Unseen Classical Pages" width="100%" />
@@ -79,7 +82,8 @@ Dataset: [`pdf_twin_stress_30/`](pdf_twin_stress_30/) — 30 completely unseen K
 | Stock `homr` (raw) | `11.81%` | `11.71%` | `9.19%` | `87.12%` | `96.78%` |
 | `homr_dombra_v2` (raw / +PP) | `4.81%` / `4.51%` | `4.58%` / `4.28%` | `4.97%` | `95.29%` | `97.13%` |
 | `homr_dombra_v3` (raw / +PP) | `4.78%` / `4.48%` | `4.55%` / `4.24%` | `4.97%` | `95.29%` | `97.13%` |
-| **`homr_dombra_v4` (raw / +PP)** | **`3.04%` / `2.71%`** | **`2.84%` / `2.50%`** | **`3.27%`** | **`97.75%`** | **`99.67%`** |
+| `homr_dombra_v4` (raw / +PP) | **`3.04%` / `2.71%`** | **`2.84%` / `2.50%`** | **`3.27%`** | **`97.75%`** | **`99.67%`** |
+| **`homr_dombra_v5` (raw / +PP)** | **`3.04%` / `2.71%`** | **`2.84%` / `2.50%`** | **`3.27%`** | **`97.75%`** | **`99.67%`** |
 
 ### Per-Profile Breakdown (`musicdiff` OMR-NED / Exact Note F1)
 
@@ -111,10 +115,12 @@ Full 3-page scanned PDF (22 systems, 99 measures, 29 time-signature changes, 967
 | Stock `homr` (raw) | `17.18%` | `16.61%` | `18.64%` | `83.27%` | `90.11%` | `2` (`C3`) |
 | `homr_dombra_v2` (raw / +PP) | `12.02%` / `11.17%` | `11.17%` / `10.24%` | `13.60%` / `12.31%` | `89.14%` / `90.49%` | `99.48%` | `0` |
 | `homr_dombra_v3` (raw / +PP) | `10.50%` / `9.63%` | `9.76%` / `8.81%` | `11.61%` / `10.20%` | `90.37%` / `91.61%` | `99.17%` | `0` |
-| **`homr_dombra_v4` (raw)** | **`8.97%`** | **`8.38%`** | **`10.55%`** | **`91.61%`** | **`99.59%`** | **`0`** |
-| **`homr_dombra_v4` + PP** | **`8.10%`** | **`7.43%`** | **`9.14%`** | **`92.85%`** | **`99.59%`** | **`0`** |
+| `homr_dombra_v4` (raw) | `8.97%` | `8.38%` | `10.55%` | `91.61%` | `99.59%` | `0` |
+| `homr_dombra_v4` + PP | `8.10%` | `7.43%` | `9.14%` | `92.85%` | `99.59%` | `0` |
+| **`homr_dombra_v5` (raw)** | **`8.73%`** | **`8.07%`** | **`10.32%`** | **`92.03%`** | **`99.69%`** | **`0`** |
+| **`homr_dombra_v5` + PP** | **`7.87%`** | **`7.13%`** | **`8.91%`** | **`93.27%`** | **`99.69%`** | **`0`** |
 
-Monotonic four-generation error reduction on real archival Qosalqa: **`17.18%` (Stock) -> `11.17%` (`v2`) -> `9.63%` (`v3`) -> `8.10%` (`v4`)** (**2.12x lower error than Stock**, with **99.59% Pitch F1**).
+Monotonic five-generation error reduction on real archival Qosalqa: **`17.18%` (Stock) -> `11.17%` (`v2`) -> `9.63%` (`v3`) -> `8.10%` (`v4`) -> `7.87%` (`v5`)** (**2.18x lower error than Stock**, breaking below `8%` OMR-NED and below `9%` SER for the first time, with **93.27% Exact Note F1** and **99.69% Pitch F1**).
 
 <p align="center">
   <img src="../docs/assets/component_error_breakdown.png" alt="Per-Component Musical Error & Qosalqa Full-Score Metrics Breakdown" width="100%" />
@@ -131,13 +137,15 @@ Two completely unseen 3-page vintage Kazakh sheet music books (strictly excluded
 | **Aday** (Kurmangazy) | Stock `homr` (raw) | 85 | `15` | `0` | `7` | `1479 / 732` |
 | **Aday** (Kurmangazy) | `homr_dombra_v2` (raw) | 85 | `5` | `0` | `3` | `1479 / 734` |
 | **Aday** (Kurmangazy) | `homr_dombra_v3` (raw) | 85 | `0` | `0` | `4` | `1477 / 735` |
-| **Aday** (Kurmangazy) | **`homr_dombra_v4` (raw)** | **85** | **`0` (-100%)** | **`0`** | **`3`** | **`1475 / 734`** |
+| **Aday** (Kurmangazy) | `homr_dombra_v4` (raw) | 85 | `0` (-100%) | `0` | `3` | `1475 / 734` |
+| **Aday** (Kurmangazy) | **`homr_dombra_v5` (raw)** | **85** | **`0` (-100%)** | **`0`** | **`2`** | **`1472 / 733`** |
 | **Sarzhaylau** (Tattimbet) | Stock `homr` (raw) | 85 | `2` | `3` | `27` | `631 / 138` |
 | **Sarzhaylau** (Tattimbet) | `homr_dombra_v2` (raw / +PP) | 84 | `2` / `0` | `1` / `0` | `18` / `9` | `615 / 139` |
 | **Sarzhaylau** (Tattimbet) | `homr_dombra_v3` (raw / +PP) | 86 | `2` / `0` | `1` / `0` | `18` / `9` | `602 / 125` |
-| **Sarzhaylau** (Tattimbet) | **`homr_dombra_v4` (raw / +PP)** | **85** | **`0` / `0`** | **`0` / `0`** | `18` / **`9`** | **`604 / 123`** |
+| **Sarzhaylau** (Tattimbet) | `homr_dombra_v4` (raw / +PP) | 85 | `0` / `0` | `0` / `0` | `18` / `9` | `604 / 123` |
+| **Sarzhaylau** (Tattimbet) | **`homr_dombra_v5` (raw / +PP)** | **84** | **`0` / `0`** | `1` / **`0`** | `19` / **`10`** | **`599 / 120`** |
 
-On BOTH completely unseen archival Kazakh books (`Aday` and `Sarzhaylau`), **`homr_dombra_v4` achieved ZERO spurious `F4` clefs and ZERO spurious 2-staff splits in RAW neural output** (before post-processing!), and restored the exact `85`-measure count on `Sarzhaylau`.
+On BOTH completely unseen archival Kazakh books (`Aday` and `Sarzhaylau`), **`homr_dombra_v5` achieved ZERO spurious `F4` clefs in RAW neural output** (and required **0 post-processing fixes on Aday**).
 
 ---
 
@@ -151,7 +159,7 @@ On unseen real **Aday** System 1 (`omr_review_app/data/aday/orig/sys_01.png`), `
 
 ---
 
-## 8. Training Efficiency & Validation Error Collapse (`v2 -> v3 -> v4`)
+## 8. Training Efficiency & Validation Error Collapse (`v2 -> v3 -> v4 -> v5`)
 
 <p align="center">
   <img src="../docs/assets/training_efficiency.png" alt="Colab Tesla T4 Training Scale & Validation Component Error Collapse" width="100%" />

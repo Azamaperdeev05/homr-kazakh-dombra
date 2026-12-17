@@ -95,7 +95,7 @@ def apply_dynamic_kazakh_pdf_twin(
     # 3. Choose Kazakh PDF scan degradation profile (weighted toward hardest real failure modes!)
     profile = rng.choices(
         ["broken_toner_faded", "thick_press", "harsh_1bit_inkbleed", "low_res_photocopy", "soft_scan", "clean_digital"],
-        weights=[0.28, 0.24, 0.22, 0.12, 0.10, 0.04],
+        weights=[0.28, 0.30, 0.20, 0.11, 0.08, 0.03],
         k=1,
     )[0]
 
