@@ -35,9 +35,9 @@ class TestTitleMatching(unittest.TestCase):
         for title in ["Балбырауын", "Сарыарқа", "Көңіл толқыны", "Ерке сылқым"]:
             self.assertFalse(ds.title_matches_test_piece(title, include_mining_excludes=True), title)
 
-    def test_mining_excludes_existing_gold(self):
-        self.assertFalse(ds.title_matches_test_piece("Аман бол, шешем"))
-        self.assertTrue(ds.title_matches_test_piece("Аман бол, шешем", include_mining_excludes=True))
+    def test_aman_bol_is_a_test_piece(self):
+        self.assertTrue(ds.title_matches_test_piece("Аман бол, шешем"))
+        self.assertTrue(ds.title_matches_test_piece("Aman bol"))
 
 
 class TestGroupSplit(unittest.TestCase):
@@ -63,17 +63,18 @@ class TestLeakDetector(unittest.TestCase):
         recs = _gold_records()
         self.test_ids = ds.locked_test_piece_ids()
         self.test_xmls = [os.path.join(GOLD_DIR, r["musicxmlRelPath"]) for r in recs if r["pieceId"] in self.test_ids]
-        self.train_xmls = [os.path.join(GOLD_DIR, r["musicxmlRelPath"]) for r in recs if r["pieceId"] not in self.test_ids]
+        self.qosalqa = [os.path.join(GOLD_DIR, r["musicxmlRelPath"]) for r in recs if r["pieceId"] == "qosalqa_homr"]
+        self.other = [os.path.join(GOLD_DIR, r["musicxmlRelPath"]) for r in recs if r["pieceId"] != "qosalqa_homr"]
 
-    def test_qosalqa_is_locked(self):
-        self.assertIn("qosalqa_homr", self.test_ids)
-        self.assertEqual(len(self.test_xmls), 12)
+    def test_locked_pieces(self):
+        self.assertTrue({"qosalqa_homr", "aman_bol_sheshem_aman_bol_kuy"} <= self.test_ids)
+        self.assertEqual(len(self.test_xmls), 31)
 
     def test_detects_copies_and_ignores_other_pieces(self):
-        det = ds.LeakDetector(self.test_xmls)
-        for p in self.test_xmls:
+        det = ds.LeakDetector(self.qosalqa)
+        for p in self.qosalqa:
             self.assertIsNotNone(det.check(p), p)
-        hits = [p for p in self.train_xmls if det.check(p)]
+        hits = [p for p in self.other if det.check(p)]
         self.assertEqual(hits, [])
 
 
@@ -86,10 +87,10 @@ class TestTrainingPackExcludesTestPieces(unittest.TestCase):
             meta = build_training_pack(pack, num_synthetic=0, seed=3, zip_path=None)
             pieces = {s.get("pieceId") for s in meta["samples"] if s["source"] == "real_gold"}
             self.assertFalse(pieces & ds.locked_test_piece_ids())
-            self.assertEqual(meta["evalSplit"]["heldOutGoldStaves"], 12)
+            self.assertEqual(meta["evalSplit"]["heldOutGoldStaves"], 31)
             self.assertEqual(meta["evalSplit"]["leaksFound"], 0)
             copied = glob.glob(os.path.join(pack, "real_gold", "musicxml", "*.musicxml"))
-            self.assertFalse([p for p in copied if "qosalqa" in os.path.basename(p)])
+            self.assertEqual(copied, [])
 
 
 class TestPairedBootstrap(unittest.TestCase):

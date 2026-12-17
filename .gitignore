@@ -33,3 +33,8 @@ omr_output/qosalqa_homr/*
 !omr_output/qosalqa_homr/qosalqa_homr.musicxml
 !omr_output/qosalqa_homr/qosalqa_homr_raw.musicxml
 !omr_output/qosalqa_homr/qosalqa_homr.mid
+omr_training/_train_venv/
+omr_training/_homr_src/
+models/*/trainer_ckpts/
+models/*/val_cache/
+models/*/real_val_cache/

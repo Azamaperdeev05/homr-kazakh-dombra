@@ -99,7 +99,7 @@ def main() -> None:
             os.makedirs(pack_dir, exist_ok=True)
             with zipfile.ZipFile(pack_zip) as zf:
                 zf.extractall(pack_dir)
-        print(f"\n=== [2/2] Running v4 fine-tuning + ONNX export locally on Apple Silicon MPS -> {out_model_dir} ===", flush=True)
+        print(f"\n=== [2/2] Running fine-tuning + ONNX export locally on Apple Silicon MPS -> {out_model_dir} ===", flush=True)
         cmd = [
             local_py, "-u", os.path.join(TRAIN_DIR, "colab_finetune_worker.py"),
             "--homr-root", homr_root,
@@ -112,8 +112,11 @@ def main() -> None:
             "--replay-grandstaff", str(args.replay_grandstaff),
             "--ns-oversample", str(args.ns_oversample),
             "--ss-end-prob", str(args.ss_end_prob),
+            "--wise-ft-alphas", args.wise_ft_alphas,
             "--mps-bf16",
         ]
+        if args.finalize_existing:
+            cmd.append("--finalize-from-checkpoints")
         subprocess.run(cmd, check=True)
         bundle_src = os.path.join(out_model_dir, "homr_dombra_bundle.zip")
         bundle_dst = os.path.join(out_model_dir, f"homr_dombra_{args.version}_bundle.zip")

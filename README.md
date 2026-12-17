@@ -78,6 +78,20 @@ current fine-tuning recipe does not beat stock homr 1.0.0 with the inference fla
 music. Until a recipe beats it on the locked set, **stock homr + `--auto-restore --constrained-decoding
 --dombra-mode` is the best measured pipeline**.
 
+**Locked split v2 (2 kuis, 31 staves).** Aman Bol (19 staves) joined Qosalqa in the locked test set
+([`benchmarks/results/staff_eval_locked_v2split.json`](benchmarks/results/staff_eval_locked_v2split.json)):
+
+| Variant | Qosalqa (12) | Aman Bol (19) | All 31 |
+|---|---:|---:|---:|
+| Stock | `11.83%` | `6.42%` | `8.51%` |
+| Stock + flags | **`3.86%`** | `3.94%` | `3.91%` |
+| v6 + flags | `6.21%` (unseen) | `1.74%` (trained on it) | `3.47%` |
+
+v6 is better only on the piece it was trained on and worse on the one it never saw, which is
+memorization, not better reading. Next experiment (`v7`: mined real staves only, lr `5e-6`, 3 epochs,
+WiSE-FT from alpha 0.3) is prepared but not yet trained: the free Colab GPU quota ran out, and training
+on a 16 GB Apple M3 froze the machine, so it was stopped.
+
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
 ---
