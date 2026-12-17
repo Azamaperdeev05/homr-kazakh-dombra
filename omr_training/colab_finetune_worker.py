@@ -612,6 +612,10 @@ def main() -> None:
         help="WiSE-FT: comma-separated alphas to interpolate with pretrained 617, picked on real val ('' disables)",
     )
     parser.add_argument("--wise-ft-tolerance", type=float, default=0.0002, help="Prefer smaller alpha within this accuracy tolerance")
+    parser.add_argument(
+        "--finalize-from-checkpoints", action="store_true",
+        help="Skip training: load the best saved Trainer checkpoint from --out-dir and run soup, WiSE-FT and export",
+    )
     args = parser.parse_args()
 
     os.chdir(args.homr_root)
@@ -736,9 +740,21 @@ def main() -> None:
         # transformers caches the eval DataLoader under "eval" when dataloader_persistent_workers=True,
         # so swapping trainer.eval_dataset alone silently re-evaluates the previous dataset (v3-v5 bug:
         # "real val" metrics were copies of the mixed val metrics).
+        # Shut the cached loader's persistent workers down first: dropping the reference alone leaves
+        # forked workers alive, and repeated evaluations (soup, WiSE-FT) then exhaust host RAM.
         cache = getattr(trainer, "_eval_dataloaders", None)
         if isinstance(cache, dict):
+            for dl in list(cache.values()):
+                it = getattr(dl, "_iterator", None)
+                if it is not None and hasattr(it, "_shutdown_workers"):
+                    try:
+                        it._shutdown_workers()
+                    except Exception:
+                        pass
             cache.clear()
+        import gc
+
+        gc.collect()
 
     def _eval_on(ds):
         """Evaluate on `ds`; HomrTrainer ignores evaluate(eval_dataset=...), so swap the dataset."""
@@ -760,18 +776,38 @@ def main() -> None:
         metrics["eval_num_samples"] = len(ds)
         return metrics
 
-    print("\n=== STEP 1: BASELINE EVALUATION (pretrained pytorch_model_617 BEFORE fine-tuning) ===", flush=True)
-    base_metrics = _eval_on(val_ds)
-    print("Baseline val metrics:", json.dumps(base_metrics, indent=2), flush=True)
-    base_real = _eval_on(real_val_ds)
-    if base_real:
-        print("Baseline REAL Kazakh val metrics:", json.dumps(base_real, indent=2), flush=True)
+    base_metrics = base_real = None
+    train_result = None
+    if args.finalize_from_checkpoints:
+        from safetensors.torch import load_file as load_safetensors
 
-    print(
-        f"\n=== STEP 2: FINE-TUNING v4 ({len(train_ds)} train, {len(val_ds)} val, real_val={len(real_val_ds) if real_val_ds else 0}, {args.epochs} epochs) ===",
-        flush=True,
-    )
-    train_result = trainer.train()
+        ckpts = sorted(
+            glob.glob(os.path.join(run_dir, "checkpoint-*")),
+            key=lambda p: int(p.rsplit("-", 1)[-1]) if p.rsplit("-", 1)[-1].isdigit() else -1,
+        )
+        if not ckpts:
+            raise RuntimeError(f"--finalize-from-checkpoints: no checkpoints in {run_dir}")
+        best = ckpts[-1]
+        state_p = os.path.join(ckpts[-1], "trainer_state.json")
+        if os.path.isfile(state_p):
+            best = json.load(open(state_p, "r", encoding="utf-8")).get("best_model_checkpoint") or best
+            if not os.path.isdir(best):
+                best = os.path.join(run_dir, os.path.basename(best))
+        model.load_state_dict(load_safetensors(os.path.join(best, "model.safetensors"), device="cpu"), strict=True)
+        print(f"[finalize] Loaded best checkpoint {best}; skipping baseline evaluation and training", flush=True)
+    else:
+        print("\n=== STEP 1: BASELINE EVALUATION (pretrained pytorch_model_617 BEFORE fine-tuning) ===", flush=True)
+        base_metrics = _eval_on(val_ds)
+        print("Baseline val metrics:", json.dumps(base_metrics, indent=2), flush=True)
+        base_real = _eval_on(real_val_ds)
+        if base_real:
+            print("Baseline REAL Kazakh val metrics:", json.dumps(base_real, indent=2), flush=True)
+
+        print(
+            f"\n=== STEP 2: FINE-TUNING ({len(train_ds)} train, {len(val_ds)} val, real_val={len(real_val_ds) if real_val_ds else 0}, {args.epochs} epochs) ===",
+            flush=True,
+        )
+        train_result = trainer.train()
 
     print("\n=== STEP 3: POST-FINETUNE EVALUATION (Best Single Checkpoint) ===", flush=True)
     post_metrics = _eval_on(val_ds)

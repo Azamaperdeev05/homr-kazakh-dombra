@@ -54,12 +54,19 @@ def main() -> None:
     parser.add_argument("--reuse-session", action="store_true", help="Use an existing Colab session (skip `colab new`; keeps the installed venv)")
     parser.add_argument("--recombine-ratio", type=float, default=0.25, help="Share of synthetic systems built from real measures (0 = templates only)")
     parser.add_argument("--wise-ft-alphas", default="0.5,0.7,0.85,1.0", help="WiSE-FT alphas ('' disables)")
+    parser.add_argument(
+        "--finalize-existing", action="store_true",
+        help="Recover a run whose training finished on the VM: keep the pack and checkpoints there, run soup/WiSE-FT/export only",
+    )
     args = parser.parse_args()
 
     pack_dir = os.path.join(TRAIN_DIR, f"build_pack_{args.version}")
     pack_zip = os.path.join(TRAIN_DIR, f"dombra_train_pack_{args.version}.zip")
 
-    if args.reuse_pack and os.path.isfile(pack_zip):
+    if args.finalize_existing:
+        args.reuse_session = True
+        print("=== [1/4] Finalize mode: using the pack and checkpoints already on the VM ===", flush=True)
+    elif args.reuse_pack and os.path.isfile(pack_zip):
         print(f"=== [1/4] Reusing existing training pack: {pack_zip} ({os.path.getsize(pack_zip)//1024} KB) ===", flush=True)
     else:
         print(
@@ -133,13 +140,19 @@ def main() -> None:
             "    rc = p.wait()\n"
             "    if rc != 0:\n"
             "        raise SystemExit(rc)\n"
-            "shutil.rmtree('/content/dombra_pack', ignore_errors=True)\n"
-            "shutil.rmtree('/content/homr_dombra_out', ignore_errors=True)\n"
-            "for stale in ('/content/homr_dombra_bundle.zip', '/content/TRAIN_EXIT_CODE.txt', '/content/train.log'):\n"
-            "    if os.path.exists(stale): os.remove(stale)\n"
-            "os.makedirs('/content/dombra_pack', exist_ok=True)\n"
-            "with zipfile.ZipFile('/content/dombra_train_pack.zip') as zf:\n"
-            "    zf.extractall('/content/dombra_pack')\n"
+            + (
+                "for stale in ('/content/homr_dombra_bundle.zip', '/content/TRAIN_EXIT_CODE.txt', '/content/train.log'):\n"
+                "    if os.path.exists(stale): os.remove(stale)\n"
+                if args.finalize_existing else
+                "shutil.rmtree('/content/dombra_pack', ignore_errors=True)\n"
+                "shutil.rmtree('/content/homr_dombra_out', ignore_errors=True)\n"
+                "for stale in ('/content/homr_dombra_bundle.zip', '/content/TRAIN_EXIT_CODE.txt', '/content/train.log'):\n"
+                "    if os.path.exists(stale): os.remove(stale)\n"
+                "os.makedirs('/content/dombra_pack', exist_ok=True)\n"
+                "with zipfile.ZipFile('/content/dombra_train_pack.zip') as zf:\n"
+                "    zf.extractall('/content/dombra_pack')\n"
+            )
+            + 
             "if not os.path.isdir('/content/homr'):\n"
             f"    run_stream(['git', 'clone', '--depth', '1', '--branch', '{HOMR_GIT_TAG}', '{HOMR_GIT_URL}', '/content/homr'])\n"
             "uv = shutil.which('uv') or '/usr/local/bin/uv'\n"
@@ -174,7 +187,8 @@ def main() -> None:
             f"    '--ns-oversample', '{args.ns_oversample}',\n"
             f"    '--ss-end-prob', '{args.ss_end_prob}',\n"
             f"    '--wise-ft-alphas', '{args.wise_ft_alphas}',\n"
-            "]\n"
+            + ("    '--finalize-from-checkpoints',\n" if args.finalize_existing else "")
+            + "]\n"
             "import shlex\n"
             "shell_cmd = ' '.join(shlex.quote(c) for c in cmd)\n"
             "runner = '/content/run_detached_train.sh'\n"
@@ -195,7 +209,8 @@ def main() -> None:
 
     try:
         print("\n=== [3/4] Uploading dataset & launching WebSocket-proof detached training on Colab T4 ===", flush=True)
-        subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
+        if not args.finalize_existing:
+            subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
         for helper in ("dataset_split.py", "wise_ft.py"):
             subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, helper), f"/content/{helper}"], check=True)

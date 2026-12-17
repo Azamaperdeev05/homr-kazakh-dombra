@@ -1067,6 +1067,10 @@ def build_training_pack(
     ]
     measure_pool = build_real_measure_pool(real_xml_pool + agreed_ns_xmls) if recombine_ratio > 0 else {}
     n_recombined = 0
+    # Some hand-written motif templates were modelled on Qosalqa bars; redraw any generated system
+    # that shares two consecutive measures with a locked test staff instead of failing the build.
+    gen_guard = dataset_split.LeakDetector(test_gold_xmls) if test_gold_xmls else None
+    n_redrawn = 0
     for i in range(1, num_synthetic + 1):
         p = os.path.join(synth_xml_dir, f"synth_{i:05d}.musicxml")
         r = rng.random()
@@ -1074,12 +1078,17 @@ def build_training_pack(
         if real_xml_pool and r < 0.20:
             shutil.copy2(rng.choice(real_xml_pool), p)
         else:
-            if measure_pool and r < 0.20 + recombine_ratio:
-                root = generate_recombined_system_xml(rng, measure_pool)
-                if root is not None:
-                    n_recombined += 1
-            if root is None:
-                root = generate_synthetic_system_xml(rng)
+            use_recombined = bool(measure_pool) and r < 0.20 + recombine_ratio
+            from_real = False
+            for _attempt in range(20):
+                root = generate_recombined_system_xml(rng, measure_pool) if use_recombined else None
+                from_real = root is not None
+                if root is None:
+                    root = generate_synthetic_system_xml(rng)
+                if gen_guard is None or gen_guard.check_root(root) is None:
+                    break
+                n_redrawn += 1
+            n_recombined += int(from_real)
             ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
         synth_xmls.append(p)
 
@@ -1139,6 +1148,7 @@ def build_training_pack(
         "noisyStudentCount": len(ns_records),
         "syntheticCount": len(synth_records),
         "syntheticRecombinedFromRealMeasures": n_recombined,
+        "syntheticRedrawnForTestOverlap": n_redrawn,
         "realMeasurePoolSize": sum(len(v) for v in measure_pool.values()),
         "samples": real_records + ns_records + synth_records,
     }

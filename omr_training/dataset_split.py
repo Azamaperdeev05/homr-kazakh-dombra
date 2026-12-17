@@ -93,7 +93,11 @@ def _measure_events(measure: ET.Element, divisions: int) -> tuple:
 
 def musicxml_measure_fingerprints(path: str) -> list[tuple]:
     """Per-measure (pitch, alter, octave, duration, chord) sequences of the first part, layout ignored."""
-    root = ET.parse(path).getroot()
+    return measure_fingerprints_from_root(ET.parse(path).getroot())
+
+
+def measure_fingerprints_from_root(root: ET.Element) -> list[tuple]:
+    """Same as musicxml_measure_fingerprints, for an in-memory score."""
     part = root.find("part")
     if part is None:
         return []
@@ -134,7 +138,12 @@ class LeakDetector:
 
     def check(self, musicxml_path: str) -> str | None:
         """Return the matching test file if the sample is a copy or shares two consecutive measures."""
-        measures = musicxml_measure_fingerprints(musicxml_path)
+        return self.check_measures(musicxml_measure_fingerprints(musicxml_path))
+
+    def check_root(self, root: ET.Element) -> str | None:
+        return self.check_measures(measure_fingerprints_from_root(root))
+
+    def check_measures(self, measures: list[tuple]) -> str | None:
         if tuple(measures) in self.exact:
             return self.exact[tuple(measures)]
         for bg in _measure_bigrams(measures):

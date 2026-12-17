@@ -56,6 +56,28 @@ Fixes in place for the next release:
 
 \*v4/v5 trained on these staves, so their rows are contaminated. Paired bootstrap CIs include 0 for every step. Readings: most of the historical "model" gain on Qosalqa comes from the inference flags; v4 and v5 produce identical output on all 12 staves (their weights differ by at most `0.0016`); the Qosalqa gold was made by correcting homr output, so it favours homr-like transcriptions; 12 staves are too few and too easy to rank models. A bigger, harder locked test set is the priority.
 
+**First clean fine-tune (`homr_dombra_v6`, 2026-12-17).** Trained with the locked split (no Qosalqa
+anywhere in training), 412 two-teacher-agreed mined staves (v5 + stock homr had to agree note-for-note;
+285 of the 697 staves that passed the old single-teacher gates were rejected), 2800 synthetic staves
+(25% recombined from real measures), 19 Aman Bol gold staves, 650 GrandStaff replay, WiSE-FT
+(alpha=1.0 picked on real val). Results on the same 12 locked Qosalqa staves
+([`benchmarks/results/staff_eval_locked_v6.json`](benchmarks/results/staff_eval_locked_v6.json)):
+
+| Variant | OMR-NED | Exact Note F1 |
+|---|---:|---:|
+| Stock + flags | **`3.86%`** | **`96.60%`** |
+| Stock + flags + beam 4 | `5.21%` | `95.39%` |
+| v6 + flags (clean) | `6.21%` | `94.00%` |
+| v6 + flags + beam 4 (clean) | `5.75%` | `94.34%` |
+| v5 + flags (trained on these staves) | `3.47%` | `97.05%` |
+
+v6 is significantly worse than stock + flags (`+2.35 pp`, 95% CI [`+0.23`, `+5.32`], worse on 6 of 12
+staves, better on 1); the differences are real errors (a unison read as a rest, an eighth read as a
+sixteenth), not encoding choices. So v5's apparent lead on Qosalqa came from training on it, and the
+current fine-tuning recipe does not beat stock homr 1.0.0 with the inference flags on held-out real
+music. Until a recipe beats it on the locked set, **stock homr + `--auto-restore --constrained-decoding
+--dombra-mode` is the best measured pipeline**.
+
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
 ---
