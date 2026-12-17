@@ -168,7 +168,7 @@ def main() -> None:
             "    print('[setup] Creating Python 3.12 training venv on Colab...', flush=True)\n"
             "    run_stream([uv, 'venv', '--python', '3.12', venv])\n"
             "    pkgs_core = [\n"
-            "        'torch', 'torchvision', 'timm', 'transformers>=4.53.2,<5', 'accelerate', 'safetensors',\n"
+            "        'torch==2.15.0', 'torchvision', 'timm', 'transformers>=4.53.2,<5', 'accelerate', 'safetensors',\n"
             "        'pytorch-lightning>=2.6.1,<3', 'x-transformers>=2.16.1,<2.31.19', 'segmentation-models-pytorch>=0.5.0,<0.7',\n"
             "        'albumentations>=2.0.8,<3', 'augraphy>=8.2.6,<9', 'opencv-python-headless',\n"
             "        'pillow', 'numpy', 'scipy', 'shapely', 'pypdfium2', 'rapidocr', 'pydantic',\n"

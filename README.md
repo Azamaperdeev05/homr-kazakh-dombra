@@ -74,9 +74,8 @@ anywhere in training), 412 two-teacher-agreed mined staves (v5 + stock homr had 
 v6 is significantly worse than stock + flags (`+2.35 pp`, 95% CI [`+0.23`, `+5.32`], worse on 6 of 12
 staves, better on 1); the differences are real errors (a unison read as a rest, an eighth read as a
 sixteenth), not encoding choices. So v5's apparent lead on Qosalqa came from training on it, and the
-current fine-tuning recipe does not beat stock homr 1.0.0 with the inference flags on held-out real
-music. Until a recipe beats it on the locked set, **stock homr + `--auto-restore --constrained-decoding
---dombra-mode` is the best measured pipeline**.
+v6 recipe does not beat stock homr 1.0.0 with the inference flags on held-out real music (the v7
+recipe below does).
 
 **Locked split v2 (2 kuis, 31 staves).** Aman Bol (19 staves) joined Qosalqa in the locked test set
 ([`benchmarks/results/staff_eval_locked_v2split.json`](benchmarks/results/staff_eval_locked_v2split.json)):
@@ -88,9 +87,27 @@ music. Until a recipe beats it on the locked set, **stock homr + `--auto-restore
 | v6 + flags | `6.21%` (unseen) | `1.74%` (trained on it) | `3.47%` |
 
 v6 is better only on the piece it was trained on and worse on the one it never saw, which is
-memorization, not better reading. Next experiment (`v7`: mined real staves only, lr `5e-6`, 3 epochs,
-WiSE-FT from alpha 0.3) is prepared but not yet trained: the free Colab GPU quota ran out, and training
-on a 16 GB Apple M3 froze the machine, so it was stopped.
+memorization, not better reading.
+
+**`homr_dombra_v7`: first fine-tune that beats stock + flags on held-out real music.** Recipe: no
+synthetic data at all, only the 412 two-teacher-agreed mined staves (oversampled 2x) plus 300 GrandStaff
+replay, lr `5e-6` (2.4x lower than v5), 3 epochs, WiSE-FT (alpha=1.0 picked on mined validation staves).
+Neither test kui is in its training data
+([`benchmarks/results/staff_eval_locked_v7.json`](benchmarks/results/staff_eval_locked_v7.json)):
+
+| Variant | Qosalqa (12) | Aman Bol (19) | All 31 | Exact Note F1 |
+|---|---:|---:|---:|---:|
+| Stock + flags | `3.86%` | `3.94%` | `3.91%` | `95.50%` |
+| **v7 + flags** | **`3.47%`** | **`2.98%`** | **`3.17%`** | **`96.04%`** |
+| v7 + flags + beam 4 | `4.81%` | `2.91%` | `3.65%` | `95.60%` |
+
+v7 + flags vs stock + flags: `-0.74 pp` OMR-NED, 95% CI [`-1.37`, `-0.23`] (better on 9 staves, worse on
+3); Note F1 `+0.54 pp`, CI [`+0.12`, `+1.06`]. Both kuis improve. Beam search does not help here and is
+not recommended. Caveats: 31 staves from 2 kuis is still a small test, and the Aman Bol gold is
+corrected v4 output while v7's pseudo-labels come from v5 + stock, so part of the Aman Bol gain may be
+shared notation habits; the Qosalqa gain (gold from stock homr) does not have that bias.
+Lesson: synthetic-heavy, higher-LR fine-tuning hurt held-out accuracy; small, clean, real data with a
+low learning rate helped. v7 weights are not yet in GitHub Releases (`models/homr_dombra_v7/` locally).
 
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
