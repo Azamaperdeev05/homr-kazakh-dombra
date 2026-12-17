@@ -83,8 +83,11 @@ def main() -> None:
     parser.add_argument("--max-books", type=int, default=95)
     parser.add_argument(
         "--second-weights-dir", default=None,
-        help="Independently trained second teacher (e.g. models/homr_dombra_v3); enables the agreement gate",
+        help="Second teacher for the agreement gate: a weights dir, or 'stock' for homr's own weights (most independent)",
     )
+    parser.add_argument("--reuse-session", action="store_true", help="Use an existing Colab session (skip `colab new`)")
+    parser.add_argument("--keep-colab", action="store_true", help="Do not stop the Colab session afterwards")
+    parser.add_argument("--exec-timeout", type=int, default=5400, help="Seconds for the remote mining run")
     parser.add_argument("--max-disagreement", type=float, default=0.0)
     parser.add_argument("--max-pages", type=int, default=140)
     parser.add_argument("--session", default="homr-mine-r2")
@@ -138,7 +141,8 @@ def main() -> None:
                 zf.write(fp, os.path.basename(fp))
 
         weights_b_zip = None
-        if args.second_weights_dir:
+        use_stock_b = args.second_weights_dir == "stock"
+        if args.second_weights_dir and not use_stock_b:
             onnx_b = sorted(glob.glob(os.path.join(os.path.abspath(args.second_weights_dir), "*.onnx")))
             if len(onnx_b) < 2:
                 raise SystemExit(f"Expected ONNX weights in {args.second_weights_dir}")
@@ -153,7 +157,8 @@ def main() -> None:
             flush=True,
         )
 
-        subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
+        if not args.reuse_session:
+            subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
         try:
             subprocess.run(["colab", "upload", "-s", args.session, pages_zip, "/content/mine_pages.zip"], check=True)
             subprocess.run(["colab", "upload", "-s", args.session, tools_zip, "/content/mine_tools.zip"], check=True)
@@ -194,12 +199,20 @@ def main() -> None:
                     f"    run_stream([uv, 'pip', 'install', '--python', venv_py, '{HOMR_CUDA_SPEC}', 'editdistance'])\n"
                     "    run_stream([uv, 'pip', 'install', '--python', venv_py, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch'])\n"
                     "run_stream([venv_py, '-m', 'homr.main', '--init', '--no-title'])\n"
+                    + (
+                        "teacher_b = subprocess.check_output([venv_py, '-c', 'import homr.transformer.configs as c, os; "
+                        "print(os.path.dirname(c.__file__))'], text=True).strip()\n"
+                        if use_stock_b else "teacher_b = '/content/teacher_b'\n"
+                    )
                     + "run_stream([venv_py, '-u', '/content/colab_mine_worker.py'"
-                    + (f", '--second-weights-dir', '/content/teacher_b', '--max-disagreement', '{args.max_disagreement}'" if weights_b_zip else "")
+                    + (
+                        f", '--second-weights-dir', teacher_b, '--max-disagreement', '{args.max_disagreement}'"
+                        if (weights_b_zip or use_stock_b) else ""
+                    )
                     + "])\n"
                 )
 
-            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "2700", "-f", launch_py], check=True)
+            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", str(args.exec_timeout), "-f", launch_py], check=True)
             dl_zip = os.path.join(tmp, "noisy_student_mined.zip")
             subprocess.run(["colab", "download", "-s", args.session, "/content/noisy_student_mined.zip", dl_zip], check=True)
             if os.path.exists(args.out_dir):
@@ -212,8 +225,9 @@ def main() -> None:
             if os.path.isfile(stats_p):
                 print(open(stats_p, "r", encoding="utf-8").read())
         finally:
-            print(f"[colab] Stopping session '{args.session}' (Zero Idle Burn)...", flush=True)
-            subprocess.run(["colab", "stop", "-s", args.session], check=False)
+            if not args.keep_colab:
+                print(f"[colab] Stopping session '{args.session}' (Zero Idle Burn)...", flush=True)
+                subprocess.run(["colab", "stop", "-s", args.session], check=False)
 
 
 if __name__ == "__main__":

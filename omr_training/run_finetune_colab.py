@@ -51,6 +51,9 @@ def main() -> None:
     parser.add_argument("--local-homr-root", default=None, help="Path to local liebharc/homr clone when using --local-mps")
     parser.add_argument("--timeout", type=int, default=5400, help="Colab exec timeout in seconds")
     parser.add_argument("--keep-colab", action="store_true", help="Keep Colab session alive after run")
+    parser.add_argument("--reuse-session", action="store_true", help="Use an existing Colab session (skip `colab new`; keeps the installed venv)")
+    parser.add_argument("--recombine-ratio", type=float, default=0.25, help="Share of synthetic systems built from real measures (0 = templates only)")
+    parser.add_argument("--wise-ft-alphas", default="0.5,0.7,0.85,1.0", help="WiSE-FT alphas ('' disables)")
     args = parser.parse_args()
 
     pack_dir = os.path.join(TRAIN_DIR, f"build_pack_{args.version}")
@@ -75,6 +78,7 @@ def main() -> None:
             gen_cmd.append("--dynamic")
         if args.noisy_student_dir:
             gen_cmd.extend(["--noisy-student-dir", os.path.abspath(args.noisy_student_dir)])
+        gen_cmd.extend(["--recombine-ratio", str(args.recombine_ratio)])
         subprocess.run(gen_cmd, check=True)
 
     if args.local_mps:
@@ -110,8 +114,11 @@ def main() -> None:
             os.replace(bundle_src, bundle_dst)
         return
 
-    print(f"\n=== [2/4] Provisioning Colab T4 session '{args.session}' ===", flush=True)
-    subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
+    if args.reuse_session:
+        print(f"\n=== [2/4] Reusing Colab session '{args.session}' ===", flush=True)
+    else:
+        print(f"\n=== [2/4] Provisioning Colab T4 session '{args.session}' ===", flush=True)
+        subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
 
     worker_local = os.path.join(TRAIN_DIR, "colab_finetune_worker.py")
     launcher_local = os.path.join(TRAIN_DIR, "_colab_launch_tmp.py")
@@ -126,6 +133,10 @@ def main() -> None:
             "    rc = p.wait()\n"
             "    if rc != 0:\n"
             "        raise SystemExit(rc)\n"
+            "shutil.rmtree('/content/dombra_pack', ignore_errors=True)\n"
+            "shutil.rmtree('/content/homr_dombra_out', ignore_errors=True)\n"
+            "for stale in ('/content/homr_dombra_bundle.zip', '/content/TRAIN_EXIT_CODE.txt', '/content/train.log'):\n"
+            "    if os.path.exists(stale): os.remove(stale)\n"
             "os.makedirs('/content/dombra_pack', exist_ok=True)\n"
             "with zipfile.ZipFile('/content/dombra_train_pack.zip') as zf:\n"
             "    zf.extractall('/content/dombra_pack')\n"
@@ -162,6 +173,7 @@ def main() -> None:
             f"    '--replay-grandstaff', '{args.replay_grandstaff}',\n"
             f"    '--ns-oversample', '{args.ns_oversample}',\n"
             f"    '--ss-end-prob', '{args.ss_end_prob}',\n"
+            f"    '--wise-ft-alphas', '{args.wise_ft_alphas}',\n"
             "]\n"
             "import shlex\n"
             "shell_cmd = ' '.join(shlex.quote(c) for c in cmd)\n"
