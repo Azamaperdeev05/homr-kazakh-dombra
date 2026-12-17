@@ -189,6 +189,54 @@ def export_verified_to_dataset(piece_id: str) -> dict:
     }
 
 
+# Keep in sync with ERROR_TYPES in index.html. "engraving" = music correct, only layout differs.
+ERROR_TYPE_LABELS = {
+    "pitch": "Нота биіктігі",
+    "rhythm": "Ырғақ / ұзақтық",
+    "missing": "Нота жетіспейді",
+    "extra": "Артық нота",
+    "accidental": "Альтерация белгісі",
+    "tie_slur": "Лига / байланыс",
+    "meter_barline": "Өлшем / такт сызығы",
+    "engraving": "Тек безендіру",
+}
+
+
+def summarize_error_types(payload: dict, total_measures: int) -> dict:
+    """
+    Split flagged measures into recognition errors and engraving-only differences.
+    Measures marked error/check without a type count as untyped recognition issues.
+    """
+    meas = payload.get("measures", {})
+    types = payload.get("errorTypes", {})
+    by_type: dict[str, int] = {}
+    recognition = engraving = untyped = 0
+    for m, verdict in meas.items():
+        if verdict not in ("error", "check"):
+            continue
+        t = types.get(m, "")
+        if t == "engraving":
+            engraving += 1
+        else:
+            recognition += 1
+            if not t:
+                untyped += 1
+        if t:
+            by_type[t] = by_type.get(t, 0) + 1
+    ok = sum(1 for v in meas.values() if v == "ok")
+    unmarked = max(0, total_measures - len(meas))
+    denom = max(1, total_measures)
+    return {
+        "byType": by_type,
+        "recognitionIssues": recognition,
+        "engravingOnly": engraving,
+        "untypedIssues": untyped,
+        "unmarked": unmarked,
+        "confirmedCorrect": ok,
+        "notConfirmedPct": round(100.0 * (total_measures - ok - engraving) / denom, 2),
+    }
+
+
 def build_markdown_report(piece_id: str, payload: dict) -> str:
     score = load_score_data(piece_id)
     sys_verdicts = payload.get("systems", {})
@@ -210,6 +258,19 @@ def build_markdown_report(piece_id: str, payload: dict) -> str:
         f"- Жаңартылған уақыты: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         f"- Жолдар ({len(systems)}): Дұрыс={ok_sys}, Қате={err_sys}, Күмәнді={chk_sys}",
         f"- Тактілер ({score.get('totalMeasures', 0)}): Дұрыс={ok_m}, Қате={err_m}, Күмәнді={chk_m}",
+    ]
+    summary = summarize_error_types(payload, int(score.get("totalMeasures", 0) or 0))
+    lines += [
+        f"- Тану қатесі/күмәні бар тактілер: {summary['recognitionIssues']} "
+        f"(түрі көрсетілмеген: {summary['untypedIssues']}); тек безендіру: {summary['engravingOnly']}; "
+        f"белгіленбеген: {summary['unmarked']}",
+        f"- Расталмаған тактілер (дұрыс та, тек безендіру де емес): {summary['notConfirmedPct']}%",
+    ]
+    if summary["byType"]:
+        lines.append("- Қате түрлері: " + ", ".join(
+            f"{ERROR_TYPE_LABELS.get(k, k)}={v}" for k, v in sorted(summary["byType"].items(), key=lambda kv: -kv[1])
+        ))
+    lines += [
         "",
         "## Қате немесе күмәнді жолдар мен тактілер",
     ]
@@ -224,6 +285,9 @@ def build_markdown_report(piece_id: str, payload: dict) -> str:
             mv = meas_verdicts.get(str(m), "")
             if mv in ("error", "check"):
                 label = "Қате" if mv == "error" else "Күмәнді"
+                etype = payload.get("errorTypes", {}).get(str(m))
+                if etype:
+                    label += f", {ERROR_TYPE_LABELS.get(etype, etype)}"
                 bad_measures.append(f"Т.{m} ({label})")
         if sv in ("error", "check") or bad_measures or note:
             found_issues = True

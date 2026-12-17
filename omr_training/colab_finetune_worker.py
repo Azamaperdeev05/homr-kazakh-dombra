@@ -28,6 +28,8 @@ import zipfile
 
 os.environ["MPLBACKEND"] = "Agg"
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import cv2
 import numpy as np
 import torch
@@ -388,7 +390,9 @@ def prepare_token_index(
             texture_paths.append(tp)
 
     real_entries = []
+    real_groups: list[str] = []
     ns_entries = []
+    ns_groups: list[str] = []
     synth_entries = []
     skipped = 0
 
@@ -423,23 +427,35 @@ def prepare_token_index(
         src_kind = item.get("source", "synthetic")
         if src_kind == "real_gold":
             real_entries.append(entry)
+            real_groups.append(item.get("pieceId", item["sampleId"]))
         elif src_kind == "noisy_student_real":
             ns_entries.append(entry)
+            ns_groups.append(item.get("pieceId", item["sampleId"]))
         else:
             synth_entries.append(entry)
 
+    from dataset_split import group_split, locked_test_piece_ids, load_split_config
+
+    # Locked test pieces must never reach this point; fail loudly if an old pack still contains them.
+    test_ids = set(manifest.get("evalSplit", {}).get("lockedTestPieces", []))
+    try:
+        test_ids |= locked_test_piece_ids(load_split_config())
+    except FileNotFoundError:
+        pass
+    leaked = sorted({g for g in real_groups + ns_groups if g in test_ids})
+    if leaked:
+        raise RuntimeError(f"Training pack contains locked test pieces {leaked}; rebuild it with generate_synthetic_dombra.py")
+
     rng = random.Random(seed)
-    rng.shuffle(real_entries)
-    rng.shuffle(ns_entries)
     rng.shuffle(synth_entries)
 
-    n_real_val = max(2, int(round(len(real_entries) * 0.25))) if len(real_entries) >= 4 else 0
-    real_val = real_entries[:n_real_val]
-    real_train = real_entries[n_real_val:]
-
-    n_ns_val = min(40, max(4, int(round(len(ns_entries) * 0.10)))) if len(ns_entries) >= 12 else 0
-    ns_val = ns_entries[:n_ns_val]
-    ns_train = ns_entries[n_ns_val:]
+    # Validation holds out whole pieces (books/pages for mined staves) when there are enough of them.
+    real_train, real_val, real_mode = group_split(real_entries, real_groups, val_ratio=0.25, seed=seed)
+    ns_ratio = min(0.10, 40 / max(1, len(ns_entries)))
+    ns_train, ns_val, ns_mode = (
+        group_split(ns_entries, ns_groups, val_ratio=ns_ratio, seed=seed + 1) if len(ns_entries) >= 12 else (ns_entries, [], "none")
+    )
+    print(f"[split] real_gold val split: {real_mode}; noisy_student val split: {ns_mode}", flush=True)
 
     n_synth_val = max(4, min(250, int(round(len(synth_entries) * val_ratio)))) if len(synth_entries) >= 10 else 0
     synth_val = synth_entries[:n_synth_val]
@@ -711,16 +727,33 @@ def main() -> None:
         distribute=distribute,
     )
 
+    def _drop_cached_eval_loader() -> None:
+        # transformers caches the eval DataLoader under "eval" when dataloader_persistent_workers=True,
+        # so swapping trainer.eval_dataset alone silently re-evaluates the previous dataset (v3-v5 bug:
+        # "real val" metrics were copies of the mixed val metrics).
+        cache = getattr(trainer, "_eval_dataloaders", None)
+        if isinstance(cache, dict):
+            cache.clear()
+
     def _eval_on(ds):
-        """Swap trainer.eval_dataset safely because HomrTrainer ignores evaluate(eval_dataset=...)."""
+        """Evaluate on `ds`; HomrTrainer ignores evaluate(eval_dataset=...), so swap the dataset."""
         if ds is None or len(ds) == 0:
             return None
         prev = trainer.eval_dataset
+        _drop_cached_eval_loader()
         trainer.eval_dataset = ds
         try:
-            return trainer.evaluate()
+            metrics = trainer.evaluate()
         finally:
             trainer.eval_dataset = prev
+            _drop_cached_eval_loader()
+        rate, runtime = metrics.get("eval_samples_per_second"), metrics.get("eval_runtime")
+        if rate and runtime:
+            seen = int(round(rate * runtime))
+            if abs(seen - len(ds)) > max(2, 0.02 * len(ds)):
+                raise RuntimeError(f"Evaluation saw ~{seen} samples but the dataset has {len(ds)}; eval DataLoader is stale")
+        metrics["eval_num_samples"] = len(ds)
+        return metrics
 
     print("\n=== STEP 1: BASELINE EVALUATION (pretrained pytorch_model_617 BEFORE fine-tuning) ===", flush=True)
     base_metrics = _eval_on(val_ds)
@@ -787,8 +820,20 @@ def main() -> None:
         except Exception as e:
             print(f"[onnx] WARNING: ONNX export error: {e}", flush=True)
 
+    homr_commit = None
+    try:
+        import subprocess
+
+        homr_commit = subprocess.run(
+            ["git", "-C", args.homr_root, "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+        ).stdout.strip() or None
+    except Exception:
+        pass
+
     summary = {
         "version": "v4_noisy_student_turbo" if n_ns > 0 else "v3_turbo",
+        "homrCommit": homr_commit,
+        "realValFixed": True,
         "device": dev_label,
         "chosenVariant": chosen_variant,
         "soupCheckpoints": soup_ckpts,

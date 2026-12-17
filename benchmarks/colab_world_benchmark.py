@@ -113,6 +113,7 @@ def benchmark_hf_kern_dataset(
     skip_stock: bool = False,
     model_key: str = "homr_dombra_v2",
     custom_flags: list[str] | None = None,
+    stock_weights_dir: str | None = None,
 ) -> dict:
     """Evaluate stock homr vs custom homr model on a HuggingFace **kern dataset (SMB / polish-scores)."""
     from validation.ned_score import ScoreConfig, score_sample
@@ -133,6 +134,14 @@ def benchmark_hf_kern_dataset(
         custom_flags=custom_flags,
     )
     t_v2 = round(time.time() - t1, 1)
+
+    # Ablation: stock weights + the same inference flags, so model gains and flag gains separate.
+    stock_flag_xmls: dict[str, str] = {}
+    if stock_weights_dir:
+        stock_flag_xmls = _run_homr_batch(
+            imgs, os.path.join(work_root, f"{name}_stock_flags"), stock_weights_dir, run_custom_script, homr_python,
+            custom_flags=custom_flags,
+        )
 
     cfg_native = ScoreConfig(
         kern_parser="native",
@@ -199,6 +208,10 @@ def benchmark_hf_kern_dataset(
         stock_res["runtimeSec"] = t_stock
         print(f"[{name}] Stock homr: {stock_res['summaryAll']}", flush=True)
         out_d["stock_homr"] = stock_res
+    if stock_weights_dir:
+        sf_res = _score_model(stock_flag_xmls)
+        print(f"[{name}] Stock homr + same flags: {sf_res['summaryAll']}", flush=True)
+        out_d["stock_homr_flags"] = sf_res
     v2_res = _score_model(v2_xmls)
     v2_res["runtimeSec"] = t_v2
     print(f"[{name}] {model_key}: {v2_res['summaryAll']}", flush=True)
@@ -219,6 +232,10 @@ def main() -> None:
     parser.add_argument("--only-world", action="store_true", help="Run only PRAIG/SMB and polish-scores")
     parser.add_argument("--v4-inference", action="store_true", help="Use v4 inference flags (constrained decoding on all; auto-restore + dombra-mode on Kazakh suites)")
     parser.add_argument("--beam-size", type=int, default=1, help="Beam width for Beat-Aware Beam Search (v5)")
+    parser.add_argument(
+        "--stock-ablation", action="store_true",
+        help="Also run stock homr weights with the custom model's inference flags (key: stock_homr_flags)",
+    )
     args = parser.parse_args()
     mk = args.model_key
     beam_flags = ["--beam-size", str(args.beam_size)] if args.beam_size > 1 else []
@@ -240,6 +257,20 @@ def main() -> None:
     os.makedirs(work_root, exist_ok=True)
 
     report: dict = {"startedAt": time.strftime("%Y-%m-%d %H:%M:%S"), "benchmarks": {}}
+    try:
+        import homr
+
+        report["homrVersion"] = getattr(homr, "__version__", None)
+    except Exception:
+        pass
+    report["inferenceFlags"] = {"world": world_flags, "kazakh": kazakh_flags}
+
+    stock_weights_dir = None
+    if args.stock_ablation:
+        import homr.transformer.configs as homr_cfg
+
+        stock_weights_dir = os.path.dirname(homr_cfg.__file__)
+        print(f"[ablation] Stock weights + flags from {stock_weights_dir}", flush=True)
 
     # ------------------------------------------------------------------
     # 1. PRAIG/SMB (Sheet Music Benchmark — ISMIR 2025)
@@ -263,6 +294,7 @@ def main() -> None:
         report["benchmarks"]["PRAIG_SMB"] = benchmark_hf_kern_dataset(
             "PRAIG_SMB", smb_samples, work_root, args.weights_dir, run_custom_script, homr_python,
             skip_stock=args.skip_stock, model_key=mk, custom_flags=world_flags,
+            stock_weights_dir=stock_weights_dir,
         )
     except Exception as e:
         print(f"[error] PRAIG/SMB failed: {e}", flush=True)
@@ -307,6 +339,7 @@ def main() -> None:
             skip_stock=args.skip_stock,
             model_key=mk,
             custom_flags=world_flags,
+            stock_weights_dir=stock_weights_dir,
         )
     except Exception as e:
         print(f"[error] polish-scores failed: {e}", flush=True)
@@ -337,6 +370,13 @@ def main() -> None:
         ).get("__merged__")
 
         q_report = {}
+        if stock_weights_dir:
+            q_sf = _run_homr_batch(
+                q_pages, os.path.join(work_root, "qosalqa_stock_flags"), stock_weights_dir, run_custom_script, homr_python,
+                merge_pages=True, custom_flags=kazakh_flags,
+            ).get("__merged__")
+            if q_sf:
+                q_report["stock_homr_flags_raw"] = evaluate_musicxml_pair(q_gt, q_sf)
         if q_stock:
             q_report["stock_homr_raw"] = evaluate_musicxml_pair(q_gt, q_stock)
             q_stock_pp = os.path.join(work_root, "qosalqa_stock_pp.musicxml")
@@ -383,6 +423,13 @@ def main() -> None:
         entry = {}
         if st_xml:
             entry["stock_homr_raw"] = audit_musicxml_structure(st_xml)
+        if stock_weights_dir:
+            sf_xml = _run_homr_batch(
+                pgs, os.path.join(work_root, f"{slug}_stock_flags"), stock_weights_dir, run_custom_script, homr_python,
+                merge_pages=True, custom_flags=kazakh_flags,
+            ).get("__merged__")
+            if sf_xml:
+                entry["stock_homr_flags_raw"] = audit_musicxml_structure(sf_xml)
         if v2_xml:
             entry[f"{mk}_raw"] = audit_musicxml_structure(v2_xml)
             v2_pp = os.path.join(work_root, f"{slug}_{mk}_pp.musicxml")
@@ -458,11 +505,18 @@ def main() -> None:
             return {
                 "overall": _agg_rows(rows),
                 "byProfile": {k: _agg_rows(v) for k, v in sorted(by_prof.items())},
+                "samples": rows,
             }
 
         stress_res = {}
         if not args.skip_stock:
             stress_res["stock_homr_raw"] = _eval_stress(st_map, apply_pp=False)
+        if stock_weights_dir:
+            sf_map = _run_homr_batch(
+                stress_imgs, os.path.join(work_root, "stress_stock_flags"), stock_weights_dir, run_custom_script, homr_python,
+                custom_flags=kazakh_flags,
+            )
+            stress_res["stock_homr_flags_raw"] = _eval_stress(sf_map, apply_pp=False)
         stress_res[f"{mk}_raw"] = _eval_stress(v2_map, apply_pp=False)
         stress_res[f"{mk}_postprocessed"] = _eval_stress(v2_map, apply_pp=True)
         report["benchmarks"]["kazakh_pdf_twin_stress_30"] = stress_res

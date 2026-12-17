@@ -26,6 +26,8 @@ import zipfile
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRAIN_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR = os.path.join(REPO_ROOT, "models")
+sys.path.insert(0, TRAIN_DIR)
+from homr_pin import HOMR_GIT_TAG, HOMR_GIT_URL, git_clone_cmd  # noqa: E402
 
 
 def main() -> None:
@@ -81,7 +83,7 @@ def main() -> None:
         local_py = os.path.join(args.local_venv, "bin", "python") if args.local_venv else sys.executable
         homr_root = os.path.abspath(args.local_homr_root) if args.local_homr_root else os.path.join(TRAIN_DIR, "_homr_src")
         if not os.path.isdir(os.path.join(homr_root, ".git")):
-            subprocess.run(["git", "clone", "--depth", "1", "https://github.com/liebharc/homr.git", homr_root], check=True)
+            subprocess.run(git_clone_cmd(homr_root), check=True)
         if not os.path.isfile(os.path.join(pack_dir, "pack_manifest.json")):
             os.makedirs(pack_dir, exist_ok=True)
             with zipfile.ZipFile(pack_zip) as zf:
@@ -128,7 +130,7 @@ def main() -> None:
             "with zipfile.ZipFile('/content/dombra_train_pack.zip') as zf:\n"
             "    zf.extractall('/content/dombra_pack')\n"
             "if not os.path.isdir('/content/homr'):\n"
-            "    run_stream(['git', 'clone', '--depth', '1', 'https://github.com/liebharc/homr.git', '/content/homr'])\n"
+            f"    run_stream(['git', 'clone', '--depth', '1', '--branch', '{HOMR_GIT_TAG}', '{HOMR_GIT_URL}', '/content/homr'])\n"
             "uv = shutil.which('uv') or '/usr/local/bin/uv'\n"
             "if not os.path.isfile(uv):\n"
             "    run_stream([sys.executable, '-m', 'pip', 'install', '-q', 'uv'])\n"
@@ -183,6 +185,7 @@ def main() -> None:
         print("\n=== [3/4] Uploading dataset & launching WebSocket-proof detached training on Colab T4 ===", flush=True)
         subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
+        subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, "dataset_split.py"), "/content/dataset_split.py"], check=True)
         subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "900", "-f", launcher_local], check=True)
 
         print("[monitor] Detached training running on T4 — polling via 60s kernel heartbeat (keeps Colab alive + immune to WebSocket drops)...", flush=True)

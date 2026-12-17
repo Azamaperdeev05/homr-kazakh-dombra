@@ -26,11 +26,15 @@ import os
 import random
 import shutil
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dataset_split  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOLD_DATASET_DIR = os.path.join(REPO_ROOT, "dombra_dataset")
@@ -532,6 +536,196 @@ def generate_synthetic_system_xml(rng: random.Random) -> ET.Element:
     return root
 
 
+RECOMBINE_DIVISIONS = 12
+_DURATION_TAGS = ("duration",)
+
+
+def _drop_unmatched_spanners(measure: ET.Element) -> None:
+    """Remove slurs/ties that start or end outside this measure (they would dangle after recombination)."""
+    open_slurs: dict[str, list[tuple[ET.Element, ET.Element]]] = {}
+    for notations in measure.iter("notations"):
+        for sl in list(notations.findall("slur")):
+            num = sl.attrib.get("number", "1")
+            if sl.attrib.get("type") == "start":
+                open_slurs.setdefault(num, []).append((notations, sl))
+            elif sl.attrib.get("type") == "stop":
+                if open_slurs.get(num):
+                    open_slurs[num].pop()
+                else:
+                    notations.remove(sl)
+    for pending in open_slurs.values():
+        for notations, sl in pending:
+            notations.remove(sl)
+
+    notes = measure.findall("note")
+    for i, n in enumerate(notes):
+        later = notes[i + 1:]
+        earlier = notes[:i]
+        for tie in list(n.findall("tie")):
+            t = tie.attrib.get("type")
+            if (t == "start" and not later) or (t == "stop" and not earlier):
+                n.remove(tie)
+        for notations in n.findall("notations"):
+            for tied in list(notations.findall("tied")):
+                t = tied.attrib.get("type")
+                if (t == "start" and not later) or (t == "stop" and not earlier):
+                    notations.remove(tied)
+
+
+def _rescaled_measure(measure: ET.Element, divisions: int) -> ET.Element | None:
+    """Copy a measure without layout/attributes and rescale durations to RECOMBINE_DIVISIONS."""
+    from fractions import Fraction
+
+    m = copy.deepcopy(measure)
+    for tag in ("attributes", "print"):
+        for el in m.findall(tag):
+            m.remove(el)
+    for bl in m.findall("barline"):
+        if bl.attrib.get("location") == "left":
+            m.remove(bl)
+    m.attrib.pop("number", None)
+    factor = Fraction(RECOMBINE_DIVISIONS, max(1, divisions))
+    for el in m.iter():
+        if el.tag in _DURATION_TAGS and el.text:
+            val = Fraction(int(el.text)) * factor
+            if val.denominator != 1:
+                return None
+            el.text = str(val.numerator)
+    _drop_unmatched_spanners(m)
+    return m
+
+
+def _voice1_duration(measure: ET.Element) -> int:
+    total = 0
+    for n in measure.findall("note"):
+        if n.find("grace") is not None or n.find("chord") is not None:
+            continue
+        if (n.findtext("voice") or "1") != "1":
+            continue
+        total += int(n.findtext("duration") or 0)
+    return total
+
+
+def _meter_for_duration(dur: int, beats: int | None, btype: int | None) -> tuple[int, int] | None:
+    """Declared meter if the bar fills it, else the eighth-note meter that the bar's content fills."""
+    if beats and btype and dur == RECOMBINE_DIVISIONS * beats * 4 // btype:
+        return beats, btype
+    eighth = RECOMBINE_DIVISIONS // 2
+    if dur % eighth == 0 and 2 <= dur // eighth <= 12:
+        return dur // eighth, 8
+    return None
+
+
+def build_real_measure_pool(xml_paths: list[str]) -> dict[tuple[int, int, int], list[ET.Element]]:
+    """
+    Collect complete measures from verified real transcriptions, keyed by (fifths, beats, beat_type).
+
+    The meter is taken from the bar's actual content: real transcriptions often carry a time
+    signature that the bars do not fill (e.g. eight eighths under 6/8), and the recombined system is
+    re-engraved with the time signature written here, so image and label always agree. Bars that fit
+    no plausible meter are skipped. Pass only non-test sources here.
+    """
+    pool: dict[tuple[int, int, int], list[ET.Element]] = {}
+    for p in xml_paths:
+        try:
+            part = ET.parse(p).getroot().find("part")
+        except ET.ParseError:
+            continue
+        if part is None:
+            continue
+        divisions, fifths, beats, btype = 1, 0, None, None
+        for m in part.findall("measure"):
+            for attr in m.findall("attributes"):
+                if attr.findtext("divisions"):
+                    divisions = int(attr.findtext("divisions"))
+                if attr.findtext("key/fifths") is not None:
+                    fifths = int(attr.findtext("key/fifths"))
+                if attr.findtext("time/beats") and attr.findtext("time/beat-type"):
+                    try:
+                        beats, btype = int(attr.findtext("time/beats")), int(attr.findtext("time/beat-type"))
+                    except ValueError:
+                        beats = btype = None
+            rm = _rescaled_measure(m, divisions)
+            if rm is None or not rm.findall("note"):
+                continue
+            meter = _meter_for_duration(_voice1_duration(rm), beats, btype)
+            if meter is None:
+                continue
+            pool.setdefault((fifths, meter[0], meter[1]), []).append(rm)
+    return pool
+
+
+def audit_declared_meters(xml_paths: list[str]) -> dict[str, int]:
+    """Count bars whose voice-1 content does not fill the declared time signature (label quality check)."""
+    out = {"bars": 0, "unknownMeter": 0, "mismatch": 0}
+    for p in xml_paths:
+        part = ET.parse(p).getroot().find("part")
+        if part is None:
+            continue
+        divisions, beats, btype = 1, None, None
+        for m in part.findall("measure"):
+            for attr in m.findall("attributes"):
+                if attr.findtext("divisions"):
+                    divisions = int(attr.findtext("divisions"))
+                if attr.findtext("time/beats") and attr.findtext("time/beat-type"):
+                    beats, btype = int(attr.findtext("time/beats")), int(attr.findtext("time/beat-type"))
+            out["bars"] += 1
+            if beats is None:
+                out["unknownMeter"] += 1
+                continue
+            rm = _rescaled_measure(m, divisions)
+            if rm is None or _voice1_duration(rm) != RECOMBINE_DIVISIONS * beats * 4 // btype:
+                out["mismatch"] += 1
+    return out
+
+
+def generate_recombined_system_xml(
+    rng: random.Random, pool: dict[tuple[int, int, int], list[ET.Element]]
+) -> ET.Element | None:
+    """Build a 3-to-5-measure system from real verified measures sharing one key signature."""
+    by_fifths: dict[int, list[tuple[int, int, int]]] = {}
+    for key, ms in pool.items():
+        if ms:
+            by_fifths.setdefault(key[0], []).append(key)
+    usable = [f for f, keys in by_fifths.items() if sum(len(pool[k]) for k in keys) >= 3]
+    if not usable:
+        return None
+    fifths = rng.choice(sorted(usable))
+    keys = sorted(by_fifths[fifths])
+
+    root = ET.Element("score-partwise", {"version": "4.0"})
+    pl = ET.SubElement(root, "part-list")
+    sp = ET.SubElement(pl, "score-part", {"id": "P1"})
+    ET.SubElement(sp, "part-name").text = ""
+    part = ET.SubElement(root, "part", {"id": "P1"})
+
+    cur = rng.choice(keys)
+    for idx in range(1, rng.choice([3, 4, 4, 5]) + 1):
+        changed = False
+        if idx > 1 and len(keys) > 1 and rng.random() < 0.30:
+            new = rng.choice(keys)
+            changed = new != cur
+            cur = new
+        m = copy.deepcopy(rng.choice(pool[cur]))
+        m.set("number", str(idx))
+        if idx == 1 or changed:
+            attr = ET.Element("attributes")
+            if idx == 1:
+                ET.SubElement(attr, "divisions").text = str(RECOMBINE_DIVISIONS)
+                k = ET.SubElement(attr, "key")
+                ET.SubElement(k, "fifths").text = str(fifths)
+            t = ET.SubElement(attr, "time")
+            ET.SubElement(t, "beats").text = str(cur[1])
+            ET.SubElement(t, "beat-type").text = str(cur[2])
+            if idx == 1:
+                c = ET.SubElement(attr, "clef")
+                ET.SubElement(c, "sign").text = "G"
+                ET.SubElement(c, "line").text = "2"
+            m.insert(0, attr)
+        part.append(m)
+    return root
+
+
 def _draw_dombra_overlays(gray_img: Image.Image, rng: random.Random) -> Image.Image:
     """
     Draw authentic Kazakh dombra markings ABOVE/BELOW the staff that are NOT in MusicXML tokens:
@@ -770,8 +964,12 @@ def build_training_pack(
     zip_path: str | None = None,
     dynamic_mode: bool = False,
     noisy_student_dir: str | None = None,
+    allow_leaks: bool = False,
+    recombine_ratio: float = 0.25,
 ) -> dict:
     rng = random.Random(seed)
+    split_cfg = dataset_split.load_split_config()
+    test_piece_ids = dataset_split.locked_test_piece_ids(split_cfg)
     if os.path.exists(out_dir):
         shutil.rmtree(out_dir)
     synth_xml_dir = os.path.join(out_dir, "synthetic", "musicxml")
@@ -794,8 +992,11 @@ def build_training_pack(
             shutil.copy2(tp, dst_tp)
             tex_rel_paths.append(f"textures/{os.path.basename(tp)}")
 
-    # 1. Copy all verified real gold samples from dombra_dataset/
+    # 1. Copy verified real gold samples from dombra_dataset/, EXCEPT locked test pieces
+    #    (benchmarks/eval_split.json). Test staves are kept aside for the leak check below.
     real_records = []
+    test_gold_xmls: list[str] = []
+    held_out_gold = 0
     manifest = os.path.join(GOLD_DATASET_DIR, "manifest.jsonl")
     if os.path.isfile(manifest):
         with open(manifest, "r", encoding="utf-8") as f:
@@ -805,16 +1006,27 @@ def build_training_pack(
                 rec = json.loads(line)
                 src_i = os.path.join(GOLD_DATASET_DIR, rec["imageRelPath"])
                 src_x = os.path.join(GOLD_DATASET_DIR, rec["musicxmlRelPath"])
+                piece_id = rec.get("pieceId", "unknown")
+                is_test = piece_id in test_piece_ids or dataset_split.title_matches_test_piece(
+                    rec.get("title", ""), split_cfg
+                )
+                if is_test:
+                    held_out_gold += 1
+                    if os.path.isfile(src_x):
+                        test_gold_xmls.append(src_x)
+                    continue
                 if os.path.isfile(src_i) and os.path.isfile(src_x):
                     sid = rec["sampleId"]
                     shutil.copy2(src_i, os.path.join(real_png_dir, f"{sid}.png"))
                     shutil.copy2(src_x, os.path.join(real_xml_dir, f"{sid}.musicxml"))
                     real_records.append({
                         "sampleId": sid,
+                        "pieceId": piece_id,
                         "source": "real_gold",
                         "image": f"real_gold/images/{sid}.png",
                         "musicxml": f"real_gold/musicxml/{sid}.musicxml",
                     })
+    print(f"[split] Held out {held_out_gold} gold staves of locked test pieces {sorted(test_piece_ids)}", flush=True)
 
     # 1b. Copy leak-free mined real Kazakh staves (Noisy-Student self-training) when provided
     ns_records = []
@@ -834,6 +1046,8 @@ def build_training_pack(
                         shutil.copy2(src_x, os.path.join(ns_xml_dir, f"{sid}.musicxml"))
                         ns_records.append({
                             "sampleId": sid,
+                            "pieceId": f"ns_{rec.get('page', sid).split('-')[0]}",
+                            "teacherAgreement": rec.get("teacherAgreement"),
                             "source": "noisy_student_real",
                             "image": f"noisy_student/images/{sid}.png",
                             "musicxml": f"noisy_student/musicxml/{sid}.musicxml",
@@ -842,14 +1056,30 @@ def build_training_pack(
     # 2. Generate synthetic Kazakh dombra MusicXMLs
     #    - 80% procedural tökpe + shertpe Kazakh dombra systems (incl. 4/4<->2/4 switches & dense 16th double-stops)
     #    - 20% re-rendered copies of real verified gold MusicXMLs with fresh fonts & dynamic PDF-twin scans
+    #      (the pool only holds non-test gold: locked test pieces were never copied into real_xml_dir)
+    #    - `recombine_ratio` new systems recombined from complete real measures (non-test gold plus
+    #      noisy-student staves that passed the two-teacher agreement gate), so the model sees real
+    #      melodic material in new contexts instead of only the hand-written motif templates
     synth_xmls = []
     real_xml_pool = sorted(glob.glob(os.path.join(real_xml_dir, "*.musicxml")))
+    agreed_ns_xmls = [
+        os.path.join(out_dir, r["musicxml"]) for r in ns_records if r.get("teacherAgreement") is not None
+    ]
+    measure_pool = build_real_measure_pool(real_xml_pool + agreed_ns_xmls) if recombine_ratio > 0 else {}
+    n_recombined = 0
     for i in range(1, num_synthetic + 1):
         p = os.path.join(synth_xml_dir, f"synth_{i:05d}.musicxml")
-        if real_xml_pool and rng.random() < 0.20:
+        r = rng.random()
+        root = None
+        if real_xml_pool and r < 0.20:
             shutil.copy2(rng.choice(real_xml_pool), p)
         else:
-            root = generate_synthetic_system_xml(rng)
+            if measure_pool and r < 0.20 + recombine_ratio:
+                root = generate_recombined_system_xml(rng, measure_pool)
+                if root is not None:
+                    n_recombined += 1
+            if root is None:
+                root = generate_synthetic_system_xml(rng)
             ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
         synth_xmls.append(p)
 
@@ -878,14 +1108,38 @@ def build_training_pack(
         for i in range(1, num_synthetic + 1)
     ]
 
+    # 4. Content leak check: no training MusicXML may copy or share two consecutive measures with a
+    #    locked test staff. Fails the build unless allow_leaks=True.
+    leaks: list[dict] = []
+    if test_gold_xmls:
+        detector = dataset_split.LeakDetector(test_gold_xmls)
+        for rec in real_records + ns_records + synth_records:
+            hit = detector.check(os.path.join(out_dir, rec["musicxml"]))
+            if hit:
+                leaks.append({"sampleId": rec["sampleId"], "source": rec["source"], "matches": os.path.basename(hit)})
+    if leaks:
+        print(f"[split] LEAK CHECK FAILED: {len(leaks)} training samples overlap locked test pieces, e.g. {leaks[:3]}", flush=True)
+        if not allow_leaks:
+            raise SystemExit("Refusing to build a training pack that overlaps the locked test set (use --allow-leaks to override).")
+    else:
+        print(f"[split] Leak check passed against {len(test_gold_xmls)} locked test staves", flush=True)
+
     meta = {
         "seed": seed,
+        "evalSplit": {
+            "config": os.path.relpath(dataset_split.SPLIT_CONFIG_PATH, REPO_ROOT),
+            "lockedTestPieces": sorted(test_piece_ids),
+            "heldOutGoldStaves": held_out_gold,
+            "leaksFound": len(leaks),
+        },
         "generatorVersion": "v4_noisy_student_dynamic_pdf_twin" if ns_records else ("v3_dynamic_pdf_twin" if dynamic_mode else "v2_pdf_twin"),
         "dynamicDegrade": dynamic_mode,
         "textures": tex_rel_paths,
         "realGoldCount": len(real_records),
         "noisyStudentCount": len(ns_records),
         "syntheticCount": len(synth_records),
+        "syntheticRecombinedFromRealMeasures": n_recombined,
+        "realMeasurePoolSize": sum(len(v) for v in measure_pool.values()),
         "samples": real_records + ns_records + synth_records,
     }
     with open(os.path.join(out_dir, "pack_manifest.json"), "w", encoding="utf-8") as f:
@@ -910,6 +1164,11 @@ def main() -> None:
     parser.add_argument("--zip", dest="zip_path", default=os.path.join(REPO_ROOT, "omr_training", "dombra_train_pack.zip"))
     parser.add_argument("--dynamic", action="store_true", help="Keep clean overlay PNGs for on-the-fly GPU-epoch degradation")
     parser.add_argument("--noisy-student-dir", default=None, help="Directory with mined leak-free Noisy-Student real Kazakh staves")
+    parser.add_argument("--allow-leaks", action="store_true", help="Build even if training samples overlap the locked test set (not for releases)")
+    parser.add_argument(
+        "--recombine-ratio", type=float, default=0.25,
+        help="Share of synthetic systems recombined from complete real measures (0 disables)",
+    )
     args = parser.parse_args()
 
     meta = build_training_pack(
@@ -919,6 +1178,8 @@ def main() -> None:
         zip_path=args.zip_path,
         dynamic_mode=args.dynamic,
         noisy_student_dir=args.noisy_student_dir,
+        allow_leaks=args.allow_leaks,
+        recombine_ratio=args.recombine_ratio,
     )
     zsz = os.path.getsize(args.zip_path) // 1024 if args.zip_path and os.path.exists(args.zip_path) else 0
     print(f"Built training pack ({meta['generatorVersion']}): real_gold={meta['realGoldCount']}, noisy_student={meta['noisyStudentCount']}, synthetic={meta['syntheticCount']}, textures={len(meta['textures'])} -> {args.zip_path} ({zsz} KB)")

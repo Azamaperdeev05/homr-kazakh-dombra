@@ -7,7 +7,8 @@ Runs `homr_dombra_v3` on ~90 real Kazakh kui PDF pages from 40+ diverse books
 broken-line scan restoration where needed, runs Dombra Post-Processor, slices
 into single-system (image, MusicXML) pairs, and applies a STRICT 5-point
 mathematical + structural quality gate so ONLY beat-exact, alignment-verified
-real Kazakh staves enter `noisy_student_real/`.
+real Kazakh staves enter `noisy_student_real/`. With `--second-weights-dir`, Gate 5 also requires
+two independently trained teachers to agree note-for-note.
 """
 
 from __future__ import annotations
@@ -207,6 +208,11 @@ def main() -> None:
     parser.add_argument("--weights-dir", default="/content/homr_dombra_v3")
     parser.add_argument("--tools-dir", default="/content/mine_tools")
     parser.add_argument("--out-zip", default="/content/noisy_student_mined.zip")
+    parser.add_argument(
+        "--second-weights-dir", default=None,
+        help="Second, independently trained teacher. A staff is kept only if both teachers agree (Gate 5).",
+    )
+    parser.add_argument("--max-disagreement", type=float, default=0.0, help="Max normalized note edit distance between teachers")
     args = parser.parse_args()
 
     os.chdir(args.homr_root)
@@ -214,6 +220,7 @@ def main() -> None:
     sys.path.insert(0, args.tools_dir)
 
     from dombra_postprocess import postprocess_musicxml
+    from pseudo_label_agreement import disagreement, teachers_agree
     from homr.transformer.configs import default_config
     from scan_restorer import restore_image_file
     from training.omr_datasets.music_xml_parser import (
@@ -256,6 +263,25 @@ def main() -> None:
     if proc.returncode != 0:
         print(f"[mine] homr exited rc={proc.returncode}, tail: {proc.stderr[-400:]}", flush=True)
 
+    # Step 2b: Optional second teacher on the same (restored) pages, in its own directory.
+    work_dir_b = None
+    if args.second_weights_dir:
+        work_dir_b = "/content/mine_work_teacher_b"
+        os.makedirs(work_dir_b, exist_ok=True)
+        for _, work_p in proc_pages:
+            shutil.copy2(work_p, os.path.join(work_dir_b, os.path.basename(work_p)))
+        cmd_b = [
+            sys.executable, run_custom,
+            "--weights-dir", args.second_weights_dir,
+            "--constrained-decoding", "--dombra-mode",
+            "--write-staff-positions", "--no-title",
+            work_dir_b,
+        ]
+        print(f"[mine] Running second teacher ({os.path.basename(args.second_weights_dir.rstrip('/'))}) for the agreement gate...", flush=True)
+        proc_b = subprocess.run(cmd_b, capture_output=True, text=True, check=False)
+        if proc_b.returncode != 0:
+            print(f"[mine] second teacher exited rc={proc_b.returncode}, tail: {proc_b.stderr[-400:]}", flush=True)
+
     # Step 3: Post-process, slice systems, and apply STRICT 5-point mathematical quality gate
     out_dir = "/content/noisy_student_out"
     img_out_dir = os.path.join(out_dir, "images")
@@ -277,6 +303,8 @@ def main() -> None:
         "rejectedTooShortOrArtifacts": 0,
         "rejectedGutterOrAspect": 0,
         "rejectedTokenRoundtrip": 0,
+        "rejectedTeacherDisagreement": 0,
+        "agreementGate": bool(args.second_weights_dir),
     }
 
     for orig_p, work_p in proc_pages:
@@ -295,6 +323,19 @@ def main() -> None:
         # Crop from the ORIGINAL unmodified 300 DPI scan so student learns authentic real PDF pixels!
         crops = crop_systems_from_txt(orig_p, txt_p)
         sys_items = split_musicxml_by_systems(pp_xml)
+
+        # Second teacher's systems for the same page (None -> gate disabled; [] -> teacher failed)
+        sys_items_b = None
+        if work_dir_b:
+            raw_b = os.path.join(work_dir_b, os.path.splitext(os.path.basename(work_p))[0] + ".musicxml")
+            sys_items_b = []
+            if os.path.isfile(raw_b):
+                pp_b = os.path.splitext(raw_b)[0] + "_pp.musicxml"
+                try:
+                    postprocess_musicxml(raw_b, pp_b)
+                    sys_items_b = split_musicxml_by_systems(pp_b)
+                except Exception:
+                    sys_items_b = []
 
         # Gate 1: Exact 1-to-1 system count alignment between visual crops & MusicXML systems
         if not crops or len(crops) != len(sys_items):
@@ -339,6 +380,26 @@ def main() -> None:
                 stats["rejectedGutterOrAspect"] += 1
                 continue
 
+            # Gate 5: two independent teachers must agree note-for-note (catches beat-exact pitch errors)
+            agreement = None
+            if sys_items_b is not None:
+                if len(sys_items_b) != len(sys_items) or not teachers_agree(
+                    sys_root, sys_items_b[s_idx - 1][0], args.max_disagreement
+                ):
+                    stats["rejectedTeacherDisagreement"] += 1
+                    if len(sys_items_b) == len(sys_items):
+                        al_candidates.append({
+                            "page": page_stem,
+                            "system": s_idx,
+                            "totalBars": sm["totalBars"],
+                            "exactBars": sm["exactBars"],
+                            "mismatchBars": 0,
+                            "teacherDisagreement": round(disagreement(sys_root, sys_items_b[s_idx - 1][0]), 4),
+                            "notes": sm["totalNotes"],
+                        })
+                    continue
+                agreement = 1.0 - disagreement(sys_root, sys_items_b[s_idx - 1][0])
+
             # Gate 4: homr native token parser round-trip + ledger-line limit check
             sid = f"ns_{page_stem}_s{s_idx:02d}"
             xml_dst = os.path.join(xml_out_dir, f"{sid}.musicxml")
@@ -368,6 +429,7 @@ def main() -> None:
                 "page": page_stem,
                 "bars": sm["totalBars"],
                 "notes": sm["totalNotes"],
+                "teacherAgreement": agreement,
                 "imageRelPath": f"images/{sid}.png",
                 "musicxmlRelPath": f"musicxml/{sid}.musicxml",
             })
@@ -380,7 +442,7 @@ def main() -> None:
     with open(os.path.join(out_dir, "mining_stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, indent=2)
     # Save Active Learning uncertainty queue (hardest real staves ranked by mismatch & note density)
-    al_candidates.sort(key=lambda x: (x["mismatchBars"], x["notes"]), reverse=True)
+    al_candidates.sort(key=lambda x: (x["mismatchBars"], x.get("teacherDisagreement", 0.0), x["notes"]), reverse=True)
     with open(os.path.join(out_dir, "active_learning_queue.json"), "w", encoding="utf-8") as f:
         json.dump({"topUncertainSystems": al_candidates[:80], "totalFlagged": len(al_candidates)}, f, ensure_ascii=False, indent=2)
     if os.path.isfile(unc_path):

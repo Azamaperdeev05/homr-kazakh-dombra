@@ -18,13 +18,38 @@
 
 <br/>
 
-*Built on [`liebharc/homr`](https://github.com/liebharc/homr) (`pytorch_model_617`), engineered end-to-end to handle real-world archival Kazakh dombra publications — rapid multi-meter switches (`5/8`, `7/8`, `3/8`, `2/4`), dense double-stops, Soviet thick-press ink bleed, faded photocopies, and dombra strumming (`П` / `V`) marks — while **beating Stock `homr` across ALL 5 international classical and Kazakh OMR benchmarks**.*
+*Built on [`liebharc/homr`](https://github.com/liebharc/homr) (`pytorch_model_617`), engineered end-to-end to handle real-world archival Kazakh dombra publications — rapid multi-meter switches (`5/8`, `7/8`, `3/8`, `2/4`), dense double-stops, Soviet thick-press ink bleed, faded photocopies, and dombra strumming (`П` / `V`) marks — with no measurable regression on international classical benchmarks. See [Evaluation status](#evaluation-status-read-first) before quoting any number below.*
 
 </div>
 
 ---
 
-## Executive Impact at a Glance (`Stock homr` vs `v5.0.0`)
+## Evaluation Status (read first)
+
+An audit on 2026-12-17 found that several headline numbers of `v2`–`v5` are **not held-out results**. They stay below for history, with these caveats:
+
+| Claim | Status | Why |
+|---|---|---|
+| Qosalqa Gold `7.87%` OMR-NED (`2.18x`) | **Contaminated** | All gold staves, including 12 of Qosalqa's 22 systems, went into the training pack: 9 as real images (oversampled 6x), all 12 as synthetic re-renders. 42% of the 99 measures were seen as image+label, 58% as labels. |
+| Real-val token accuracy `99.462% -> 99.971%` | **Invalid** | `transformers` caches the eval DataLoader when `dataloader_persistent_workers=True`, so "real val" (v3–v5) re-evaluated the mixed val set. Model Soup selection used the same number. |
+| Stress-30 `2.71%` (`4.36x`) | **In-distribution** | Built by the same motif generator and degradation profiles as the training data; it measures fit to the generator, not to real scans. |
+| "Beats Stock" on SMB / Polish-Scores | **Not significant** | Paired bootstrap over pages: SMB-20 `-0.73 pp` [95% CI `-2.75`, `+1.04`], Polish-20 `-0.88 pp` [`-2.65`, `+0.78`]. Correct reading: no measurable forgetting. Run `python3 benchmarks/paired_bootstrap.py`. |
+| Stock vs ours | **Confounded** | Stock ran without flags; ours ran with `--constrained-decoding` (and `--auto-restore --dombra-mode` on Kazakh suites). The v5 run did not use `--beam-size 4`. |
+| Human audit `2.1%` | **Optimistic** | Musicians verified model output (not blind). 86/96 measures were marked correct; 2 wrong, 5 doubtful, 3 unmarked. The stock comparison is on a different piece. |
+
+Fixes in place for the next release:
+- **Locked test split** in [`benchmarks/eval_split.json`](benchmarks/eval_split.json) (Qosalqa, Aday, Sarzhaylau). `generate_synthetic_dombra.py` excludes these pieces from real gold and from synthetic re-renders, and refuses to build a pack whose MusicXML copies or shares two consecutive measures with a test staff ([`omr_training/dataset_split.py`](omr_training/dataset_split.py)).
+- **Piece-level validation split** (no staff of a validation piece is trained on) and a **fixed real-val evaluation** that fails if the evaluated sample count does not match.
+- **Title matching after transliteration** for noisy-student mining ("Сары жайлау" = "Саржайлау" = "Sarzhaylau").
+- **Pinned upstream** `homr==1.0.0` / tag `v1.0.0` ([`omr_training/homr_pin.py`](omr_training/homr_pin.py)); the homr commit is written to `metrics.json`.
+- **Ablation** `--stock-ablation` (stock weights with the same inference flags) and per-page Stress-30 results for bootstrap CIs.
+- **CI** runs the unit and leak tests on every push.
+
+Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
+
+---
+
+## Executive Impact at a Glance (historical, see caveats above) (`Stock homr` vs `v5.0.0`)
 
 | Dimension | Stock `homr` (Before) | `HOMR Kazakh Dombra v5.0.0` (Ours) | Measured Gain |
 |---|---:|---:|---|
@@ -199,7 +224,7 @@ python3 omr_training/download_weights.py
 
 ### 2. Transcribe Any Sheet Music PDF with Full `v5` Pipeline
 
-Local CPU (`uvx` + `homr[cpu]` — macOS Apple Silicon & Linux):
+Local CPU (`uvx` + `homr[cpu]==1.0.0`, pinned in `omr_training/homr_pin.py` — macOS Apple Silicon & Linux):
 
 ```bash
 python3 omr_pipeline/ingest_kui.py "/path/to/kui.pdf" \
@@ -216,7 +241,7 @@ python3 omr_pipeline/ingest_kui.py "/path/to/kui.pdf" \
 Direct `homr` CLI drop-in on PNG pages (with optional Beat-Aware Beam Search `--beam-size 4` and Active Learning `--uncertainty-json`):
 
 ```bash
-uvx --python 3.12 --from 'homr[cpu]' python omr_training/run_homr_custom.py \
+uvx --python 3.12 --from 'homr[cpu]==1.0.0' python omr_training/run_homr_custom.py \
     --weights-dir models/homr_dombra_v5 --auto-restore --constrained-decoding --dombra-mode \
     --beam-size 4 --uncertainty-json uncertainty.json \
     page-1.png page-2.png
@@ -238,10 +263,12 @@ python3 omr_pipeline/dombra_bowing.py sys_01.png sys_01.musicxml sys_01_bowing.m
 ### 4. Reproduce Round-2 Mining, T4 Training, Model Soup & Benchmarks
 
 ```bash
-# Stage 1: Mine leak-free Round-2 real Kazakh staves across 69+ books on Colab T4
+# Stage 1: Mine leak-free real Kazakh staves on Colab T4; --second-weights-dir keeps only staves
+# on which two independently trained teachers agree note-for-note (Gate 5)
 python3 omr_training/mine_noisy_student.py \
     --max-books 95 --max-pages 130 --weights-dir models/homr_dombra_v4 \
-    --out-dir omr_training/noisy_student_real_r2
+    --second-weights-dir models/homr_dombra_v3 \
+    --out-dir omr_training/noisy_student_real_r3
 
 # Stage 2: Train homr_dombra_v5_r2 on Colab T4 (WebSocket-proof detached 60s heartbeat)
 python3 omr_training/run_finetune_colab.py \
@@ -256,12 +283,17 @@ python3 omr_training/blend_model_soup.py \
     --out-dir models/homr_dombra_v5 \
     --zip models/homr_dombra_v5/homr_dombra_v5_bundle.zip
 
-# Unit tests (all 6 suites)
-uvx --python 3.12 --from 'homr[cpu]' python -m unittest discover -s omr_pipeline/tests -p 'test_*.py' -v
+# Unit tests + leak-free split tests
+uvx --python 3.12 --from 'homr[cpu]==1.0.0' python -m unittest discover -s omr_pipeline/tests -p 'test_*.py' -v
+uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 python -m unittest omr_training/tests/test_eval_split.py omr_training/tests/test_data_engine.py -v
 
 # Full 5-suite World + Kazakh Benchmark on Colab T4
 python3 benchmarks/run_world_benchmark_colab.py \
-    --weights-dir models/homr_dombra_v5 --model-key homr_dombra_v5 --skip-stock --v4-inference
+    --weights-dir models/homr_dombra_v5 --model-key homr_dombra_v5 --skip-stock --v4-inference \
+    --beam-size 4 --stock-ablation
+
+# Paired bootstrap 95% CIs between any two models in the results JSON
+python3 benchmarks/paired_bootstrap.py --a stock_homr --b homr_dombra_v5
 ```
 
 ---
