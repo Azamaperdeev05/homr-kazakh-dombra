@@ -16,6 +16,9 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 CATALOG_PATH = os.path.join(DATA_DIR, "catalog.json")
 REVIEWS_DIR = os.path.join(BASE_DIR, "reviews")
 DATASET_DIR = os.path.join(REPO_ROOT, "dombra_dataset")
+AUDIT_DIR = os.path.join(REPO_ROOT, "benchmarks", "gold_audit")
+AUDIT_PATH = os.path.join(AUDIT_DIR, "audit.json")
+AUDIT_VERDICTS = ("", "gold", "model", "both_wrong", "unsure")
 os.makedirs(REVIEWS_DIR, exist_ok=True)
 os.makedirs(DATASET_DIR, exist_ok=True)
 
@@ -305,6 +308,41 @@ def build_markdown_report(piece_id: str, payload: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def audit_image_prefix(sample_id: str) -> str:
+    return sample_id.replace("aman_bol_sheshem_aman_bol_kuy", "aman_bol").replace("qosalqa_homr", "qosalqa")
+
+
+def load_audit() -> dict:
+    with open(AUDIT_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    for item in data.get("items", []):
+        item["imgPrefix"] = audit_image_prefix(item["sampleId"])
+    return data
+
+
+def save_audit_verdicts(updates: list) -> dict:
+    """Write only verdict/comment of each item (matched by sampleId and bar)."""
+    with open(AUDIT_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    index = {(it["sampleId"], it["bar"]): it for it in data.get("items", [])}
+    changed = 0
+    for upd in updates:
+        item = index.get((upd.get("sampleId"), upd.get("bar")))
+        verdict = upd.get("verdict", "")
+        if item is None or verdict not in AUDIT_VERDICTS:
+            continue
+        item["verdict"] = verdict
+        item["comment"] = str(upd.get("comment", ""))[:2000]
+        changed += 1
+    data["updatedAt"] = datetime.now().isoformat(timespec="seconds")
+    tmp_path = AUDIT_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp_path, AUDIT_PATH)
+    return {"ok": True, "changed": changed, "updatedAt": data["updatedAt"]}
+
+
 class ReviewHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
@@ -341,6 +379,19 @@ class ReviewHandler(BaseHTTPRequestHandler):
 
         if path == "/" or path == "/index.html":
             self._send_file(os.path.join(BASE_DIR, "index.html"), "text/html")
+            return
+
+        if path in ("/audit", "/audit.html"):
+            self._send_file(os.path.join(BASE_DIR, "audit.html"), "text/html")
+            return
+
+        if path == "/api/audit":
+            self._send_json(HTTPStatus.OK, load_audit())
+            return
+
+        if path.startswith("/audit-img/"):
+            name = os.path.basename(path[len("/audit-img/"):])
+            self._send_file(os.path.join(AUDIT_DIR, "img", name))
             return
 
         if path == "/api/pieces":
@@ -422,6 +473,18 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 "savedReport": md_path,
                 "updatedAt": payload["updatedAt"],
             })
+            return
+
+        if path == "/api/audit":
+            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                updates = payload["items"]
+                assert isinstance(updates, list)
+            except Exception as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+                return
+            self._send_json(HTTPStatus.OK, save_audit_verdicts(updates))
             return
 
         if path == "/api/export-dataset":
