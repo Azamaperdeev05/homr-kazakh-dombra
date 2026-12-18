@@ -132,6 +132,21 @@ shifted staff in Aman Bol). They are listed for a musician to decide in
 [`benchmarks/gold_audit/`](benchmarks/gold_audit/README.md) (26 bars, scan + gold + model renders);
 the gold will only be corrected from those verdicts.
 
+**Curriculum synthetic data does not help (`v8`, 2026-12-18).** v8 = the v7 recipe plus 900 synthetic
+staves at three difficulty levels (level 2 adds grace notes, level 3 irregular eighth meters from real
+measures and dense grace notes plus heavier scan damage), one level unlocked per epoch. On the 31 locked
+staves ([`benchmarks/results/staff_eval_locked_v8.json`](benchmarks/results/staff_eval_locked_v8.json)):
+
+| Variant | OMR-NED | Exact Note F1 |
+|---|---:|---:|
+| Stock + flags | `3.81%` | `95.50%` |
+| **v7 + flags** | **`3.07%`** | **`96.04%`** |
+| v8 + flags (v7 + curriculum synthetic) | `3.90%` | `95.48%` |
+
+v8 loses v7's gain (v8 vs v7 `+0.83 pp`, CI [`-0.20`, `+2.20`]; v8 vs stock `+0.09 pp`, CI [`-1.30`,
+`+1.62`]). Third time the same lesson (v6, v8): synthetic staves pull the model away from real scans;
+v7 stays the released model. Weak points are better attacked with real, human-checked staves.
+
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
 ---

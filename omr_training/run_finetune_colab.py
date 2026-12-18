@@ -246,6 +246,11 @@ def main() -> None:
         t_start = time.time()
         # Poll through the file API with hard timeouts: a `colab exec` heartbeat can hang for good on an
         # unstable connection. TRAIN_EXIT_CODE.txt appears when the detached job (setup or training) ends.
+        # Colab reclaims a runtime whose kernel looks idle (~10-15 min); file-API calls do not count as
+        # activity, so each heartbeat also runs a trivial cell (hard timeout, failures ignored).
+        keepalive_local = os.path.join(TRAIN_DIR, f"_colab_keepalive_{args.version}.py")
+        with open(keepalive_local, "w", encoding="utf-8") as kf:
+            kf.write("print('keepalive', flush=True)\n")
         consec_failures = 0
         tick = 0
         rc_local = os.path.join(TRAIN_DIR, f"_colab_rc_{args.version}.txt")
@@ -256,6 +261,11 @@ def main() -> None:
             elapsed = int(time.time() - t_start)
             if elapsed > args.timeout:
                 raise TimeoutError(f"Training exceeded timeout of {args.timeout}s")
+            try:
+                subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "30", "-f", keepalive_local],
+                               capture_output=True, text=True, timeout=90)
+            except subprocess.TimeoutExpired:
+                pass
             try:
                 ls = subprocess.run(["colab", "ls", "-s", args.session, "/content"], capture_output=True, text=True, timeout=120)
             except subprocess.TimeoutExpired:
@@ -269,7 +279,7 @@ def main() -> None:
             consec_failures = 0
             done = "TRAIN_EXIT_CODE.txt" in ls.stdout
             last = ""
-            if done or tick % 3 == 1:
+            if True:  # fresh log every minute, so a lost VM still leaves its last lines
                 for remote in ("/content/train.log", "/content/setup.log"):
                     try:
                         dl = subprocess.run(["colab", "download", "-s", args.session, remote, log_local],
@@ -307,7 +317,12 @@ def main() -> None:
             print("\n=== FINE-TUNING METRICS ===")
             print(open(metrics_file, "r", encoding="utf-8").read())
     finally:
-        for p_tmp in (launcher_local, os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log"), os.path.join(TRAIN_DIR, f"_colab_rc_{args.version}.txt")):
+        for p_tmp in (
+            launcher_local,
+            os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log"),
+            os.path.join(TRAIN_DIR, f"_colab_rc_{args.version}.txt"),
+            os.path.join(TRAIN_DIR, f"_colab_keepalive_{args.version}.py"),
+        ):
             if os.path.exists(p_tmp):
                 os.remove(p_tmp)
         if not args.keep_colab:

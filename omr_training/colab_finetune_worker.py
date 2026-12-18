@@ -783,13 +783,29 @@ def main() -> None:
         bf16=use_bf16,
         dataloader_pin_memory=use_cuda,
         dataloader_num_workers=2 if use_cuda else 0,
-        # Persistent workers keep forked copies of the dataset (and texture caches) alive for the whole run;
-        # with dynamic synthetic data that pushed the free-tier VM over its RAM limit during WiSE-FT.
-        dataloader_persistent_workers=False,
+        dataloader_persistent_workers=use_cuda,
         remove_unused_columns=False,
     )
 
     from transformers import TrainerCallback
+
+    def _host_mem() -> str:
+        try:
+            info = dict(line.split(":", 1) for line in open("/proc/meminfo"))
+            avail = int(info["MemAvailable"].split()[0]) // 1024
+            total = int(info["MemTotal"].split()[0]) // 1024
+            return f"{avail}/{total} MB free"
+        except (OSError, KeyError, ValueError):
+            return "n/a"
+
+    class MemoryLogCallback(TrainerCallback):
+        """Log host RAM so a VM that disappears leaves a trail in train.log."""
+
+        def on_epoch_begin(self, args, state, control, **kwargs):
+            print(f"[mem] epoch {int(round(state.epoch or 0)) + 1} begin: {_host_mem()}", flush=True)
+
+        def on_evaluate(self, args, state, control, **kwargs):
+            print(f"[mem] after eval at step {state.global_step}: {_host_mem()}", flush=True)
 
     class CurriculumCallback(TrainerCallback):
         """Unlock one more difficulty level per epoch (shared with dataloader workers)."""
@@ -802,7 +818,7 @@ def main() -> None:
             os.replace(tmp, stage_file)
             print(f"[curriculum] epoch {int(round(state.epoch or 0)) + 1}: stage {stage}", flush=True)
 
-    callbacks = [EarlyStoppingCallback(early_stopping_patience=4)]
+    callbacks = [EarlyStoppingCallback(early_stopping_patience=4), MemoryLogCallback()]
     if use_curriculum:
         callbacks.append(CurriculumCallback())
 
@@ -936,6 +952,16 @@ def main() -> None:
     wise = None
     alphas = parse_alphas(args.wise_ft_alphas)
     if alphas:
+        # Free what training left behind before loading a second model copy.
+        import gc
+
+        _drop_cached_eval_loader()
+        trainer.optimizer = None
+        trainer.lr_scheduler = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        print(f"[mem] before WiSE-FT: {_host_mem()}", flush=True)
         sel_ds = real_val_ds if (real_val_ds is not None and len(real_val_ds) >= 8) else val_ds
         sel_name = "realVal" if sel_ds is real_val_ds else "val"
         finetuned_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
