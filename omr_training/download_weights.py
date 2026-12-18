@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import subprocess
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -31,7 +34,15 @@ def main() -> None:
     zip_dst = os.path.join(args.out_dir, args.asset)
 
     print(f"[download] Fetching {url} ...", flush=True)
-    urllib.request.urlretrieve(url, zip_dst)
+    try:
+        urllib.request.urlretrieve(url, zip_dst)
+    except urllib.error.URLError as e:
+        # python.org builds on macOS ship without CA certificates ("Install Certificates.command");
+        # fall back to curl, which uses the system trust store.
+        if shutil.which("curl") is None:
+            raise
+        print(f"[download] urllib failed ({e.reason}); retrying with curl ...", flush=True)
+        subprocess.run(["curl", "-fL", "--retry", "3", "-o", zip_dst, url], check=True)
     print(f"[download] Extracting to {args.out_dir} ...", flush=True)
     with zipfile.ZipFile(zip_dst) as zf:
         zf.extractall(args.out_dir)
