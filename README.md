@@ -120,6 +120,18 @@ for stock homr on these suites: stock and stock + flags are identical.) v7 weigh
 [GitHub Release `v7.0.0`](https://github.com/Azamaperdeev05/homr-kazakh-dombra/releases/tag/v7.0.0),
 `python3 omr_training/download_weights.py`.
 
+**Evaluation fix and gold audit (2026-12-18).** Gold staves omit a meter inherited from the previous
+system while homr always states one, which charged correct transcriptions for "time signature errors".
+[`benchmarks/gold_normalize.py`](benchmarks/gold_normalize.py) now adds the inherited meter (from the
+full-score gold, or from the directly preceding staff); where it cannot be determined the predicted
+staff-initial meter is ignored. With this, on the 31 locked staves: stock + flags `3.81%`, **v7 + flags
+`3.07%`** OMR-NED (SER `4.54%` → `3.84%`); the v7 gain is unchanged (`-0.73 pp`, CI [`-1.36`, `-0.23`]).
+Checking the remaining disagreements against the scans showed that several are **gold errors** (a
+triplet written as plain sixteenths in Qosalqa, missing grace notes and a B♭ written as B plus a
+shifted staff in Aman Bol). They are listed for a musician to decide in
+[`benchmarks/gold_audit/`](benchmarks/gold_audit/README.md) (26 bars, scan + gold + model renders);
+the gold will only be corrected from those verdicts.
+
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
 ---
