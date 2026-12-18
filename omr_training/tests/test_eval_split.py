@@ -108,5 +108,62 @@ class TestPairedBootstrap(unittest.TestCase):
         self.assertEqual(r["bBetter"], 20)
 
 
+class TestGoldNormalization(unittest.TestCase):
+    def setUp(self):
+        import gold_normalize
+
+        self.gn = gold_normalize
+        self.rows = _gold_records()
+        self.meters = gold_normalize.inherited_meters(self.rows, GOLD_DIR)
+
+    def test_inherited_meters(self):
+        self.assertEqual(self.meters["qosalqa_homr_sys_02"], "5/8")  # from the full-score gold
+        self.assertEqual(self.meters["qosalqa_homr_sys_14"], "3/8")
+        self.assertEqual(self.meters["aman_bol_sheshem_aman_bol_kuy_sys_03"], "6/8")  # chained through sys_02
+        self.assertIsNone(self.meters["aman_bol_sheshem_aman_bol_kuy_sys_08"])  # previous systems missing
+
+    def test_normalize_inserts_time_after_key(self):
+        import xml.etree.ElementTree as ET
+
+        src = os.path.join(GOLD_DIR, "musicxml", "qosalqa_homr_sys_02.musicxml")
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = os.path.join(tmp, "n.musicxml")
+            self.assertTrue(self.gn.normalize_staff(src, dst, "5/8"))
+            attr = ET.parse(dst).getroot().find("part/measure/attributes")
+            tags = [c.tag for c in attr]
+            self.assertLess(tags.index("key"), tags.index("time"))
+            self.assertEqual(self.gn.staff_first_meter(dst), "5/8")
+            # A staff that already states its meter is left alone
+            own = os.path.join(GOLD_DIR, "musicxml", "qosalqa_homr_sys_01.musicxml")
+            self.assertFalse(self.gn.normalize_staff(own, dst, "3/8"))
+            self.assertEqual(self.gn.staff_first_meter(dst), "5/8")
+
+    def test_strip_initial_meter(self):
+        src = os.path.join(GOLD_DIR, "musicxml", "qosalqa_homr_sys_01.musicxml")
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = os.path.join(tmp, "s.musicxml")
+            self.assertTrue(self.gn.strip_initial_meter(src, dst))
+            self.assertIsNone(self.gn.staff_first_meter(dst))
+
+
+class TestGoldAuditDiff(unittest.TestCase):
+    def test_diff_bars_and_names(self):
+        from fractions import Fraction
+
+        import make_gold_audit as mga
+
+        gold = os.path.join(GOLD_DIR, "musicxml", "qosalqa_homr_sys_01.musicxml")
+        bars = mga.bar_events(gold)
+        self.assertEqual(mga.diff_bars(bars, bars), [])
+        altered = [dict(b, events=b["events"].copy()) for b in bars]
+        ev = next(iter(altered[1]["events"]))
+        altered[1]["events"][ev] -= 1
+        altered[1]["events"] += __import__("collections").Counter()
+        d = mga.diff_bars(bars, altered)
+        self.assertEqual([x["bar"] for x in d], [2])
+        self.assertEqual(mga.kz_note((Fraction(0), Fraction(1, 6), ("B", -1, 4))), "Си♭4 (16-лық триоль)")
+        self.assertEqual(mga.kz_note((Fraction(0), Fraction(0), ("C", 0, 5))), "До5 (форшлаг)")
+
+
 if __name__ == "__main__":
     unittest.main()

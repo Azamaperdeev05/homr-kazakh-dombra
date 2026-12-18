@@ -41,6 +41,7 @@ sys.path.insert(0, BENCH_DIR)
 sys.path.insert(0, os.path.join(REPO_ROOT, "omr_training"))
 
 import dataset_split  # noqa: E402
+import gold_normalize  # noqa: E402
 
 RUN_CUSTOM = os.path.join(REPO_ROOT, "omr_training", "run_homr_custom.py")
 GOLD_DIR = os.path.join(REPO_ROOT, "dombra_dataset")
@@ -69,6 +70,7 @@ def load_staves(manifest: str, base_dir: str, pieces: set[str] | None) -> list[d
                 continue
             rows.append({
                 "id": rec["sampleId"],
+                "rec": rec,
                 "pieceId": rec.get("pieceId"),
                 "image": os.path.join(base_dir, rec["imageRelPath"]),
                 "musicxml": os.path.join(base_dir, rec["musicxmlRelPath"]),
@@ -169,6 +171,10 @@ def main() -> None:
     parser.add_argument("--out", default=os.path.join(BENCH_DIR, "results", "staff_eval_locked.json"))
     parser.add_argument("--keep-work", default=None, help="Keep predictions in this directory")
     parser.add_argument("--limit", type=int, default=None, help="Evaluate only the first N staves (smoke tests)")
+    parser.add_argument(
+        "--raw-gold", action="store_true",
+        help="Score against gold staves as stored (no inherited-meter normalization; reproduces older numbers)",
+    )
     args = parser.parse_args()
 
     pieces = set(args.pieces) if args.pieces else dataset_split.locked_test_piece_ids()
@@ -185,15 +191,35 @@ def main() -> None:
     except Exception:
         homr_version = None
 
-    suite: dict = {"dataset": args.suite, "pieces": sorted(pieces)}
+    suite: dict = {"dataset": args.suite, "pieces": sorted(pieces), "goldNormalization": not args.raw_gold}
     work_root = args.keep_work or tempfile.mkdtemp(prefix="staff_eval_")
+    undetermined: set[str] = set()
+    if not args.raw_gold:
+        # Gold staves omit a meter inherited from the previous system; homr always states it.
+        gold_paths, norm_report = gold_normalize.normalize_gold_set(
+            [s["rec"] for s in staves], args.base_dir, os.path.join(work_root, "_gold_normalized")
+        )
+        for s in staves:
+            s["musicxml"] = gold_paths[s["id"]]
+        undetermined = set(norm_report["undetermined"])
+        suite["goldNormalizationReport"] = norm_report
+        print(
+            f"[eval] gold normalization: inherited meter added to {len(norm_report['inserted'])} staves, "
+            f"undetermined for {len(undetermined)} (their staff-initial predicted meter is ignored)",
+            flush=True,
+        )
     try:
         for name, weights, flags in variants:
             t0 = time.time()
             preds = run_variant(staves, weights, flags, os.path.join(work_root, name))
             rows = []
             for s in staves:
-                row = {"id": s["id"], "pieceId": s["pieceId"], **score_staff(s["musicxml"], preds.get(s["id"]))}
+                pred = preds.get(s["id"])
+                if pred and s["id"] in undetermined:
+                    neutral = pred.replace(".musicxml", "_nometer.musicxml")
+                    gold_normalize.strip_initial_meter(pred, neutral)
+                    pred = neutral
+                row = {"id": s["id"], "pieceId": s["pieceId"], **score_staff(s["musicxml"], pred)}
                 rows.append(row)
             suite[name] = {
                 "weights": weights,
@@ -210,7 +236,7 @@ def main() -> None:
     report = {
         "startedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
         "homrVersion": homr_version,
-        "note": "Staff-level evaluation on locked test gold staves. v2-v5 trained on Qosalqa staves, so their numbers here are contaminated; stock vs stock+flags is clean.",
+        "note": "Staff-level evaluation on locked test gold staves (gold normalized for inherited meters unless --raw-gold). Models trained on a test piece are contaminated on it.",
         "benchmarks": {args.suite: suite},
     }
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
