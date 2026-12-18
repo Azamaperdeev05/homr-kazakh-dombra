@@ -64,11 +64,22 @@ def ensure_checkpoint(homr_root: str) -> str:
     return ckpt_pth
 
 
+PROFILES = ["broken_toner_faded", "thick_press", "harsh_1bit_inkbleed", "low_res_photocopy", "soft_scan", "clean_digital"]
+# Curriculum: scan damage grows with the difficulty level of the synthetic sample.
+PROFILE_WEIGHTS_BY_LEVEL = {
+    None: [0.28, 0.30, 0.20, 0.11, 0.08, 0.03],
+    1: [0.03, 0.05, 0.12, 0.20, 0.30, 0.30],
+    2: [0.15, 0.20, 0.25, 0.20, 0.12, 0.08],
+    3: [0.35, 0.35, 0.20, 0.07, 0.03, 0.00],
+}
+
+
 def apply_dynamic_kazakh_pdf_twin(
     gray: np.ndarray,
     rng: random.Random,
     rng_np: np.random.Generator,
     textures: list[np.ndarray],
+    level: int | None = None,
 ) -> np.ndarray:
     """
     Fast OpenCV/NumPy on-the-fly Kazakh PDF-Twin degradation + real Kazakh book paper texture compositing.
@@ -95,11 +106,7 @@ def apply_dynamic_kazakh_pdf_twin(
         gray = np.clip(gray.astype(np.float32) * tex_blend, 0, 255).astype(np.uint8)
 
     # 3. Choose Kazakh PDF scan degradation profile (weighted toward hardest real failure modes!)
-    profile = rng.choices(
-        ["broken_toner_faded", "thick_press", "harsh_1bit_inkbleed", "low_res_photocopy", "soft_scan", "clean_digital"],
-        weights=[0.28, 0.30, 0.20, 0.11, 0.08, 0.03],
-        k=1,
-    )[0]
+    profile = rng.choices(PROFILES, weights=PROFILE_WEIGHTS_BY_LEVEL.get(level, PROFILE_WEIGHTS_BY_LEVEL[None]), k=1)[0]
 
     if profile == "broken_toner_faded":
         k = rng.choice([3, 3, 5])
@@ -174,6 +181,8 @@ class KazakhPdfTwinDataLoader:
         cache_dir: str | None = None,
         dynamic_degrade: bool = False,
         texture_paths: list[str] | None = None,
+        levels: dict[str, int] | None = None,
+        stage_value=None,
     ) -> None:
         self.corpus_list = []
         for entry in corpus_list:
@@ -187,6 +196,15 @@ class KazakhPdfTwinDataLoader:
         self.dynamic_degrade = dynamic_degrade
         self.texture_paths = texture_paths or []
         self._textures_cache: list[np.ndarray] | None = None
+        # Curriculum: synthetic samples above the current stage are swapped for an unlocked one.
+        self.levels = levels or {}
+        self.stage_value = stage_value
+        self._allowed: dict[int, list[int]] = {}
+        if self.levels and not is_validation:
+            for stage in (1, 2, 3):
+                self._allowed[stage] = [
+                    i for i, e in enumerate(self.corpus_list) if self.levels.get(e["image"], 0) <= stage
+                ]
 
     def _get_textures(self) -> list[np.ndarray]:
         if self._textures_cache is None:
@@ -201,10 +219,20 @@ class KazakhPdfTwinDataLoader:
     def __len__(self) -> int:
         return len(self.corpus_list)
 
+    def _curriculum_index(self, idx: int) -> int:
+        if not self._allowed or self.stage_value is None:
+            return idx
+        stage = int(self.stage_value.value)
+        if self.levels.get(self.corpus_list[idx]["image"], 0) <= stage:
+            return idx
+        allowed = self._allowed.get(stage) or [idx]
+        return allowed[(idx * 2654435761 + stage) % len(allowed)]
+
     def __getitem__(self, idx: int):
         from training.transformer.image_utils import ndarray_to_tensor, pad_to_3_dims
         from training.transformer.training_vocabulary import read_tokens, to_decoder_branches
 
+        idx = self._curriculum_index(idx)
         entry = self.corpus_list[idx]
         cache_path = os.path.join(self.cache_dir, f"{idx}.png") if self.cache_dir else None
         img = None
@@ -256,7 +284,9 @@ class KazakhPdfTwinDataLoader:
                 seed_val = random.randint(0, 2**31 - 1)
                 rng = random.Random(seed_val)
                 rng_np = np.random.default_rng(seed_val)
-            img = apply_dynamic_kazakh_pdf_twin(gray, rng, rng_np, self._get_textures())
+            img = apply_dynamic_kazakh_pdf_twin(
+                gray, rng, rng_np, self._get_textures(), level=self.levels.get(sample_filepath)
+            )
             img = add_image_into_tr_omr_canvas(img)
             return prepare_for_tensor(img)
 
@@ -389,6 +419,7 @@ def prepare_token_index(
         if os.path.isfile(tp):
             texture_paths.append(tp)
 
+    synth_levels: dict[str, int] = {}
     real_entries = []
     real_groups: list[str] = []
     ns_entries = []
@@ -433,6 +464,8 @@ def prepare_token_index(
             ns_groups.append(item.get("pieceId", item["sampleId"]))
         else:
             synth_entries.append(entry)
+            if item.get("difficulty"):
+                synth_levels[img_abs] = int(item["difficulty"])
 
     from dataset_split import group_split, locked_test_piece_ids, load_split_config
 
@@ -481,7 +514,7 @@ def prepare_token_index(
         f"replay_grandstaff={len(replay_entries)}, textures={len(texture_paths)}, dynamic={dynamic_degrade}, skipped={skipped}",
         flush=True,
     )
-    return train_list, val_list, real_val_all, dynamic_degrade, texture_paths, len(replay_entries), len(ns_entries)
+    return train_list, val_list, real_val_all, dynamic_degrade, texture_paths, len(replay_entries), len(ns_entries), synth_levels
 
 
 def average_top_checkpoints(run_dir: str, top_k: int = 3) -> tuple[dict[str, torch.Tensor] | None, list[str]]:
@@ -633,7 +666,7 @@ def main() -> None:
     from training.transformer.distribute import Distribute
     from training.transformer.metrics import HomrTrainer
 
-    train_list, val_list, real_val, dynamic_degrade, texture_paths, n_replay, n_ns = prepare_token_index(
+    train_list, val_list, real_val, dynamic_degrade, texture_paths, n_replay, n_ns, synth_levels = prepare_token_index(
         args.pack_dir,
         real_oversample=args.real_oversample,
         ns_oversample=args.ns_oversample,
@@ -657,12 +690,22 @@ def main() -> None:
         flush=True,
     )
 
+    import multiprocessing as mp
+
+    use_curriculum = bool(synth_levels)
+    stage_value = mp.Value("i", 1 if use_curriculum else 3)
+    if use_curriculum:
+        from collections import Counter
+
+        print(f"[curriculum] synthetic difficulty levels: {dict(Counter(synth_levels.values()))}; "
+              "stage = epoch + 1 (level <= stage unlocked)", flush=True)
     train_ds = KazakhPdfTwinDataLoader(
-        train_list, config, is_validation=False, dynamic_degrade=dynamic_degrade, texture_paths=texture_paths
+        train_list, config, is_validation=False, dynamic_degrade=dynamic_degrade, texture_paths=texture_paths,
+        levels=synth_levels, stage_value=stage_value,
     )
     val_ds = KazakhPdfTwinDataLoader(
         val_list, config, is_validation=True, cache_dir=os.path.join(args.out_dir, "val_cache"),
-        dynamic_degrade=dynamic_degrade, texture_paths=texture_paths,
+        dynamic_degrade=dynamic_degrade, texture_paths=texture_paths, levels=synth_levels,
     )
     real_val_ds = (
         KazakhPdfTwinDataLoader(
@@ -725,6 +768,20 @@ def main() -> None:
         remove_unused_columns=False,
     )
 
+    from transformers import TrainerCallback
+
+    class CurriculumCallback(TrainerCallback):
+        """Unlock one more difficulty level per epoch (shared with dataloader workers)."""
+
+        def on_epoch_begin(self, args, state, control, **kwargs):
+            stage = min(3, int(round(state.epoch or 0)) + 1)
+            stage_value.value = stage
+            print(f"[curriculum] epoch {int(round(state.epoch or 0)) + 1}: stage {stage}", flush=True)
+
+    callbacks = [EarlyStoppingCallback(early_stopping_patience=4)]
+    if use_curriculum:
+        callbacks.append(CurriculumCallback())
+
     distribute = Distribute()
     trainer = HomrTrainer(
         model,
@@ -732,7 +789,7 @@ def main() -> None:
         train_dataset=train_ds,
         data_collator=collate_trimmed,
         eval_dataset=val_ds,
-        callbacks=[EarlyStoppingCallback(early_stopping_patience=4)],
+        callbacks=callbacks,
         distribute=distribute,
     )
 
@@ -905,6 +962,10 @@ def main() -> None:
         "homrCommit": homr_commit,
         "wiseFt": wise,
         "realValFixed": True,
+        "curriculum": (
+            {"levels": {str(k): v for k, v in sorted(__import__("collections").Counter(synth_levels.values()).items())},
+             "schedule": "stage = epoch + 1"} if use_curriculum else None
+        ),
         "device": dev_label,
         "chosenVariant": chosen_variant,
         "soupCheckpoints": soup_ckpts,

@@ -53,6 +53,7 @@ def main() -> None:
     parser.add_argument("--keep-colab", action="store_true", help="Keep Colab session alive after run")
     parser.add_argument("--reuse-session", action="store_true", help="Use an existing Colab session (skip `colab new`; keeps the installed venv)")
     parser.add_argument("--recombine-ratio", type=float, default=0.25, help="Share of synthetic systems built from real measures (0 = templates only)")
+    parser.add_argument("--curriculum", action="store_true", help="Synthetic difficulty levels 1-3, unlocked one per epoch")
     parser.add_argument("--wise-ft-alphas", default="0.5,0.7,0.85,1.0", help="WiSE-FT alphas ('' disables)")
     parser.add_argument(
         "--finalize-existing", action="store_true",
@@ -86,6 +87,8 @@ def main() -> None:
         if args.noisy_student_dir:
             gen_cmd.extend(["--noisy-student-dir", os.path.abspath(args.noisy_student_dir)])
         gen_cmd.extend(["--recombine-ratio", str(args.recombine_ratio)])
+        if args.curriculum:
+            gen_cmd.append("--curriculum")
         subprocess.run(gen_cmd, check=True)
 
     if args.local_mps:

@@ -121,5 +121,47 @@ class TestReviewErrorTaxonomy(unittest.TestCase):
         self.assertEqual(summary["notConfirmedPct"], 60.0)
 
 
+class TestCurriculumSynthetic(unittest.TestCase):
+    def setUp(self):
+        self.pool = gen.build_real_measure_pool(_train_gold_paths())
+
+    def test_grace_notes_are_inserted_before_their_main_note(self):
+        root = gen.generate_recombined_system_xml(random.Random(4), self.pool)
+        before = len(list(root.iter("note")))
+        added = gen.add_grace_notes(root, random.Random(4), prob=1.0)
+        self.assertGreater(added, 0)
+        self.assertEqual(len(list(root.iter("note"))), before + added)
+        for m in root.iter("measure"):
+            notes = m.findall("note")
+            for i, n in enumerate(notes):
+                if n.find("grace") is not None:
+                    self.assertIsNone(n.find("duration"))
+                    nxt = notes[i + 1]
+                    self.assertIsNone(nxt.find("grace"))
+                    self.assertIsNone(nxt.find("chord"))
+        # bar durations are untouched by grace notes
+        for m in root.iter("measure"):
+            beats = m.find("attributes/time")
+            if beats is not None:
+                b, bt = int(beats.findtext("beats")), int(beats.findtext("beat-type"))
+            self.assertEqual(gen._voice1_duration(m), gen.RECOMBINE_DIVISIONS * b * 4 // bt)
+
+    def test_levels_grow_in_difficulty(self):
+        rng = random.Random(11)
+        graces = {lv: 0 for lv in (1, 2, 3)}
+        for lv in (1, 2, 3):
+            for _ in range(30):
+                root = gen.generate_curriculum_system_xml(rng, self.pool, lv)
+                graces[lv] += sum(1 for _ in root.iter("grace"))
+        self.assertLess(graces[1], graces[2])
+        self.assertLess(graces[2], graces[3])
+
+    def test_irregular_meter_systems(self):
+        root = gen.generate_irregular_system_xml(random.Random(2), self.pool)
+        self.assertIsNotNone(root)
+        beats = {int(t.findtext("beats")) for t in root.iter("time")}
+        self.assertTrue(beats <= set(gen.IRREGULAR_EIGHTH_BEATS))
+
+
 if __name__ == "__main__":
     unittest.main()
