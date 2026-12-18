@@ -726,6 +726,100 @@ def generate_recombined_system_xml(
     return root
 
 
+IRREGULAR_EIGHTH_BEATS = (6, 8, 9, 11)
+_STEP_ORDER = "CDEFGAB"
+
+
+def generate_irregular_system_xml(
+    rng: random.Random, pool: dict[tuple[int, int, int], list[ET.Element]]
+) -> ET.Element | None:
+    """Hard curriculum level: a system of real measures in irregular eighth meters (6/8, 8/8, 9/8, 11/8)."""
+    sub = {k: v for k, v in pool.items() if v and k[2] == 8 and k[1] in IRREGULAR_EIGHTH_BEATS}
+    return generate_recombined_system_xml(rng, sub) if sub else None
+
+
+def _pitch_rank(note: ET.Element) -> int:
+    p = note.find("pitch")
+    return int(p.findtext("octave")) * 7 + _STEP_ORDER.index(p.findtext("step"))
+
+
+def add_grace_notes(root: ET.Element, rng: random.Random, prob: float, max_per_measure: int = 2) -> int:
+    """
+    Insert dombra-style acciaccaturas (slashed grace notes) one scale step above the top note of a
+    voice-1 note or double stop, as printed in kui books (e.g. Aman Bol). Returns how many were added.
+    """
+    fifths = 0
+    added = 0
+    for m in root.iter("measure"):
+        fx = m.findtext("attributes/key/fifths")
+        if fx is not None:
+            fifths = int(fx)
+        children = list(m)
+        out: list[ET.Element] = []
+        count = 0
+        for idx, el in enumerate(children):
+            is_target = (
+                el.tag == "note" and idx > 0 and count < max_per_measure
+                and el.find("chord") is None and el.find("rest") is None and el.find("grace") is None
+                and el.find("pitch") is not None and (el.findtext("voice") or "1") == "1"
+                and el.findtext("type") in ("eighth", "16th", "quarter")
+            )
+            if is_target and rng.random() < prob:
+                group = [el]
+                for nxt in children[idx + 1:]:
+                    if nxt.tag == "note" and nxt.find("chord") is not None:
+                        group.append(nxt)
+                    else:
+                        break
+                top = max(group, key=_pitch_rank)
+                rank = _pitch_rank(top) + 1
+                step, octave = _STEP_ORDER[rank % 7], rank // 7
+                g = ET.Element("note")
+                ET.SubElement(g, "grace", {"slash": "yes"})
+                gp = ET.SubElement(g, "pitch")
+                ET.SubElement(gp, "step").text = step
+                alter = KEY_ALTERS.get(fifths, {}).get(step, 0)
+                if alter:
+                    ET.SubElement(gp, "alter").text = str(alter)
+                ET.SubElement(gp, "octave").text = str(octave)
+                ET.SubElement(g, "voice").text = "1"
+                ET.SubElement(g, "type").text = "eighth"
+                ET.SubElement(g, "stem").text = "up"
+                out.append(g)
+                count += 1
+                added += 1
+            out.append(el)
+        for el in children:
+            m.remove(el)
+        for el in out:
+            m.append(el)
+    return added
+
+
+def generate_curriculum_system_xml(
+    rng: random.Random, pool: dict[tuple[int, int, int], list[ET.Element]], level: int
+) -> ET.Element:
+    """
+    Curriculum synthetic system at difficulty `level`:
+      1 = real-measure recombination (or a template), no ornaments
+      2 = as 1, with occasional grace notes
+      3 = irregular eighth meters from real measures, frequent grace notes
+    Scan degradation strength follows the same level in the training worker.
+    """
+    root = None
+    if level >= 3:
+        root = generate_irregular_system_xml(rng, pool)
+    if root is None and pool and rng.random() < 0.7:
+        root = generate_recombined_system_xml(rng, pool)
+    if root is None:
+        root = generate_synthetic_system_xml(rng)
+    if level == 2:
+        add_grace_notes(root, rng, prob=0.15)
+    elif level >= 3:
+        add_grace_notes(root, rng, prob=0.35)
+    return root
+
+
 def _draw_dombra_overlays(gray_img: Image.Image, rng: random.Random) -> Image.Image:
     """
     Draw authentic Kazakh dombra markings ABOVE/BELOW the staff that are NOT in MusicXML tokens:
@@ -966,6 +1060,7 @@ def build_training_pack(
     noisy_student_dir: str | None = None,
     allow_leaks: bool = False,
     recombine_ratio: float = 0.25,
+    curriculum: bool = False,
 ) -> dict:
     rng = random.Random(seed)
     split_cfg = dataset_split.load_split_config()
@@ -1065,7 +1160,10 @@ def build_training_pack(
     agreed_ns_xmls = [
         os.path.join(out_dir, r["musicxml"]) for r in ns_records if r.get("teacherAgreement") is not None
     ]
-    measure_pool = build_real_measure_pool(real_xml_pool + agreed_ns_xmls) if recombine_ratio > 0 else {}
+    measure_pool = (
+        build_real_measure_pool(real_xml_pool + agreed_ns_xmls) if (recombine_ratio > 0 or curriculum) else {}
+    )
+    levels: dict[int, int] = {}
     n_recombined = 0
     # Some hand-written motif templates were modelled on Qosalqa bars; redraw any generated system
     # that shares two consecutive measures with a locked test staff instead of failing the build.
@@ -1075,7 +1173,16 @@ def build_training_pack(
         p = os.path.join(synth_xml_dir, f"synth_{i:05d}.musicxml")
         r = rng.random()
         root = None
-        if real_xml_pool and r < 0.20:
+        if curriculum:
+            level = rng.choices([1, 2, 3], weights=[0.34, 0.33, 0.33], k=1)[0]
+            for _attempt in range(20):
+                root = generate_curriculum_system_xml(rng, measure_pool, level)
+                if gen_guard is None or gen_guard.check_root(root) is None:
+                    break
+                n_redrawn += 1
+            levels[i] = level
+            ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
+        elif real_xml_pool and r < 0.20:
             shutil.copy2(rng.choice(real_xml_pool), p)
         else:
             use_recombined = bool(measure_pool) and r < 0.20 + recombine_ratio
@@ -1113,6 +1220,7 @@ def build_training_pack(
             "source": "synthetic",
             "image": f"synthetic/images/synth_{i:05d}.png",
             "musicxml": f"synthetic/musicxml/synth_{i:05d}.musicxml",
+            **({"difficulty": levels[i]} if i in levels else {}),
         }
         for i in range(1, num_synthetic + 1)
     ]
@@ -1149,6 +1257,9 @@ def build_training_pack(
         "syntheticCount": len(synth_records),
         "syntheticRecombinedFromRealMeasures": n_recombined,
         "syntheticRedrawnForTestOverlap": n_redrawn,
+        "curriculum": (
+            {str(lv): sum(1 for v in levels.values() if v == lv) for lv in (1, 2, 3)} if curriculum else None
+        ),
         "realMeasurePoolSize": sum(len(v) for v in measure_pool.values()),
         "samples": real_records + ns_records + synth_records,
     }
@@ -1176,6 +1287,10 @@ def main() -> None:
     parser.add_argument("--noisy-student-dir", default=None, help="Directory with mined leak-free Noisy-Student real Kazakh staves")
     parser.add_argument("--allow-leaks", action="store_true", help="Build even if training samples overlap the locked test set (not for releases)")
     parser.add_argument(
+        "--curriculum", action="store_true",
+        help="Generate synthetic systems at difficulty levels 1-3 (grace notes, irregular meters) for curriculum training",
+    )
+    parser.add_argument(
         "--recombine-ratio", type=float, default=0.25,
         help="Share of synthetic systems recombined from complete real measures (0 disables)",
     )
@@ -1190,6 +1305,7 @@ def main() -> None:
         noisy_student_dir=args.noisy_student_dir,
         allow_leaks=args.allow_leaks,
         recombine_ratio=args.recombine_ratio,
+        curriculum=args.curriculum,
     )
     zsz = os.path.getsize(args.zip_path) // 1024 if args.zip_path and os.path.exists(args.zip_path) else 0
     print(f"Built training pack ({meta['generatorVersion']}): real_gold={meta['realGoldCount']}, noisy_student={meta['noisyStudentCount']}, synthetic={meta['syntheticCount']}, textures={len(meta['textures'])} -> {args.zip_path} ({zsz} KB)")
