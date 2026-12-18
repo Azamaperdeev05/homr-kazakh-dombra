@@ -147,6 +147,23 @@ v8 loses v7's gain (v8 vs v7 `+0.83 pp`, CI [`-0.20`, `+2.20`]; v8 vs stock `+0.
 `+1.62`]). Third time the same lesson (v6, v8): synthetic staves pull the model away from real scans;
 v7 stays the released model. Weak points are better attacked with real, human-checked staves.
 
+**Musician-audited gold (2026-12-19).** A musician reviewed the 26 bars where v7 and the gold disagreed
+([`benchmarks/gold_audit`](benchmarks/gold_audit/README.md), verdicts in `audit.json`). Corrections, applied by
+[`benchmarks/apply_gold_audit.py`](benchmarks/apply_gold_audit.py): five time signatures that the scan prints as
+8/8 but the transcription had as 6/8 or 3/8, one missed 6/8 change, four missed grace notes, and a stray first
+bar in Aman Bol system 23 (from another system) removed. Re-scored on the corrected gold
+([`staff_eval_locked_audited.json`](benchmarks/results/staff_eval_locked_audited.json)):
+
+| Variant | OMR-NED | Exact Note F1 |
+|---|---:|---:|
+| Stock + flags | `4.90%` | `97.43%` |
+| **v7 + flags** | **`2.44%`** | **`98.07%`** |
+| v8 + flags | `3.26%` | `97.50%` |
+
+v7 vs stock + flags: `-2.47 pp`, 95% CI [`-6.00`, `-0.45`], better on 10 staves, worse on 2. v8 vs v7:
+`+0.83 pp`, not significant. The gold still has no grace notes outside the audited bars, although the scan
+shows many; adding them is the next gold task.
+
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
 ---

@@ -11,8 +11,8 @@
       "modelTime": "8/8",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
-      "comment": ""
+      "verdict": "model",
+      "comment": "модел дұрыс бірақ қағыстарын жазбаған типа астыға үстіге деген секілді "
     },
     {
       "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_02",
@@ -25,7 +25,7 @@
       "modelTime": "4/4",
       "secondModel": "басқаша",
       "precheck": "Сканда бұл тактіде 2 форшлаг бар; эталонда форшлаг жоқ, модель біреуін тапқан.",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -39,7 +39,7 @@
       "modelTime": null,
       "secondModel": "басқаша",
       "precheck": "Сканда бұл тактіде 2 форшлаг бар; эталонда форшлаг жоқ, модель біреуін тапқан.",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -51,7 +51,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -65,7 +65,7 @@
       "modelTime": null,
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда форшлаг бар; эталонда жоқ.",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -79,7 +79,7 @@
       "modelTime": null,
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда форшлаг бар; эталонда жоқ.",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -93,7 +93,7 @@
       "modelTime": null,
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда форшлаг бар; эталонда жоқ.",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -131,7 +131,7 @@
       "modelTime": "11/8",
       "secondModel": "басқаша",
       "precheck": "11/8 такт, форшлагтар мен екпіндер бар: ырғақ қайсысында дұрыс екенін музыкант тексеруі керек.",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -147,7 +147,7 @@
       "modelTime": null,
       "secondModel": "басқаша",
       "precheck": "",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -162,7 +162,7 @@
       "modelTime": null,
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда 2 форшлаг бар; эталонда жоқ.",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -174,7 +174,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -191,7 +191,7 @@
       "modelTime": null,
       "secondModel": "басқаша",
       "precheck": "Сканда 2 форшлаг бар; эталонда жоқ.",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -203,7 +203,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -215,7 +215,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -227,7 +227,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -239,7 +239,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -251,8 +251,8 @@
       "modelTime": "3/8",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
-      "comment": ""
+      "verdict": "model",
+      "comment": "тек екінші такте 3 астында 8 деген дұрыс емес дұрысы 8 астында 8 болады сандары \n"
     },
     {
       "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_20",
@@ -263,7 +263,7 @@
       "modelTime": "6/8",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -291,7 +291,7 @@
       "modelTime": "11/8",
       "secondModel": "модельмен бірдей",
       "precheck": "Кілтте бемоль бар, бекар белгісі жоқ: Си♭ дұрыс сияқты (эталонда Си). Сканда 11/8 осы тактіде тұр.",
-      "verdict": "",
+      "verdict": "model",
       "comment": ""
     },
     {
@@ -333,8 +333,8 @@
       "modelTime": "3/8",
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда бұл тактіде 8/8 тұр. Эталонда 11/8 (өлшемдер бір тактіге жылжыған), модель 8-ді 3 деп оқып 3/8 жазған: өлшемде екеуі де қате сияқты, ноталарда модель сканға жақын.",
-      "verdict": "",
-      "comment": ""
+      "verdict": "both_wrong",
+      "comment": "астыға қарап, бірде үстіге қарап тұр, қателер бар сол жағынан "
     },
     {
       "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_23",
@@ -363,8 +363,8 @@
       "modelTime": null,
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда жоғарғы ноталар Ля4, төменгілері Ре4/Ми4: модель дұрыс сияқты, эталон бір сатыға жоғары жылжыған.",
-      "verdict": "",
-      "comment": ""
+      "verdict": "both_wrong",
+      "comment": "астыға қарап, бірде үстіге қарап тұр, қателер бар сол жағынан "
     },
     {
       "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_23",
@@ -392,8 +392,8 @@
       "modelTime": null,
       "secondModel": "басқаша",
       "precheck": "Сканда бұл жолда 3 такт қана көрінеді, ал эталонда 4 такт: эталон көрші жүйемен араласып, бір тактіге жылжыған сияқты.",
-      "verdict": "",
-      "comment": ""
+      "verdict": "both_wrong",
+      "comment": "астыға қарап, бірде үстіге қарап тұр, қателер бар сол жағынан "
     },
     {
       "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_24",
@@ -404,7 +404,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -416,7 +416,7 @@
       "modelTime": "4/4",
       "secondModel": "модельмен бірдей",
       "precheck": "",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -428,7 +428,7 @@
       "modelTime": "2/4",
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда бұл тактіде бір 4-тік пен үш 8-лік бар (5/8 толады): эталонның 5/8-і дұрыс сияқты, модель өлшемді қате есептеген (2/4).",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     },
     {
@@ -476,8 +476,9 @@
       "modelTime": null,
       "secondModel": "модельмен бірдей",
       "precheck": "Сканда топтардың үстінде \"3\" (триоль) белгісі тұр: модельдің 16-лық триолі дұрыс сияқты, эталонда жай 16-лық жазылған. Ескерту: 4-тактідегі бірінші топта да \"3\" бар, онда триольді эталон да, модель де жіберген (бұл тізімге кірмейді, себебі екеуі бірдей).",
-      "verdict": "",
+      "verdict": "gold",
       "comment": ""
     }
-  ]
+  ],
+  "updatedAt": "2026-12-19T01:16:10"
 }
