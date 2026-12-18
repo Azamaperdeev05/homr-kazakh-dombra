@@ -182,7 +182,7 @@ class KazakhPdfTwinDataLoader:
         dynamic_degrade: bool = False,
         texture_paths: list[str] | None = None,
         levels: dict[str, int] | None = None,
-        stage_value=None,
+        stage_file: str | None = None,
     ) -> None:
         self.corpus_list = []
         for entry in corpus_list:
@@ -198,7 +198,10 @@ class KazakhPdfTwinDataLoader:
         self._textures_cache: list[np.ndarray] | None = None
         # Curriculum: synthetic samples above the current stage are swapped for an unlocked one.
         self.levels = levels or {}
-        self.stage_value = stage_value
+        # The current curriculum stage lives in a small file written by the trainer callback: it works
+        # with fork and spawn dataloader workers alike (a shared mp.Value does not survive spawn).
+        self.stage_file = stage_file
+        self._stage_cache = (None, 3)
         self._allowed: dict[int, list[int]] = {}
         if self.levels and not is_validation:
             for stage in (1, 2, 3):
@@ -219,10 +222,24 @@ class KazakhPdfTwinDataLoader:
     def __len__(self) -> int:
         return len(self.corpus_list)
 
+    def _current_stage(self) -> int:
+        if not self.stage_file:
+            return 3
+        try:
+            mtime = os.stat(self.stage_file).st_mtime_ns
+        except OSError:
+            return 1
+        if self._stage_cache[0] != mtime:
+            try:
+                self._stage_cache = (mtime, int(open(self.stage_file).read().strip() or 1))
+            except (OSError, ValueError):
+                return self._stage_cache[1]
+        return self._stage_cache[1]
+
     def _curriculum_index(self, idx: int) -> int:
-        if not self._allowed or self.stage_value is None:
+        if not self._allowed or not self.stage_file:
             return idx
-        stage = int(self.stage_value.value)
+        stage = self._current_stage()
         if self.levels.get(self.corpus_list[idx]["image"], 0) <= stage:
             return idx
         allowed = self._allowed.get(stage) or [idx]
@@ -690,10 +707,12 @@ def main() -> None:
         flush=True,
     )
 
-    import multiprocessing as mp
-
     use_curriculum = bool(synth_levels)
-    stage_value = mp.Value("i", 1 if use_curriculum else 3)
+    stage_file = os.path.join(args.out_dir, "curriculum_stage.txt") if use_curriculum else None
+    if stage_file:
+        os.makedirs(args.out_dir, exist_ok=True)
+        with open(stage_file, "w") as sf:
+            sf.write("1")
     if use_curriculum:
         from collections import Counter
 
@@ -701,7 +720,7 @@ def main() -> None:
               "stage = epoch + 1 (level <= stage unlocked)", flush=True)
     train_ds = KazakhPdfTwinDataLoader(
         train_list, config, is_validation=False, dynamic_degrade=dynamic_degrade, texture_paths=texture_paths,
-        levels=synth_levels, stage_value=stage_value,
+        levels=synth_levels, stage_file=stage_file,
     )
     val_ds = KazakhPdfTwinDataLoader(
         val_list, config, is_validation=True, cache_dir=os.path.join(args.out_dir, "val_cache"),
@@ -764,7 +783,9 @@ def main() -> None:
         bf16=use_bf16,
         dataloader_pin_memory=use_cuda,
         dataloader_num_workers=2 if use_cuda else 0,
-        dataloader_persistent_workers=use_cuda,
+        # Persistent workers keep forked copies of the dataset (and texture caches) alive for the whole run;
+        # with dynamic synthetic data that pushed the free-tier VM over its RAM limit during WiSE-FT.
+        dataloader_persistent_workers=False,
         remove_unused_columns=False,
     )
 
@@ -775,7 +796,10 @@ def main() -> None:
 
         def on_epoch_begin(self, args, state, control, **kwargs):
             stage = min(3, int(round(state.epoch or 0)) + 1)
-            stage_value.value = stage
+            tmp = f"{stage_file}.tmp"
+            with open(tmp, "w") as sf:
+                sf.write(str(stage))
+            os.replace(tmp, stage_file)
             print(f"[curriculum] epoch {int(round(state.epoch or 0)) + 1}: stage {stage}", flush=True)
 
     callbacks = [EarlyStoppingCallback(early_stopping_patience=4)]

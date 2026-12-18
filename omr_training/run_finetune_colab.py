@@ -220,55 +220,83 @@ def main() -> None:
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
         for helper in ("dataset_split.py", "wise_ft.py"):
             subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, helper), f"/content/{helper}"], check=True)
-        subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "900", "-f", launcher_local], check=True)
+        # Run the whole launcher (venv install + training launch) detached: a multi-minute `colab exec`
+        # loses its connection on free-tier sessions. Setup failures write a non-zero exit code.
+        subprocess.run(["colab", "upload", "-s", args.session, launcher_local, "/content/train_job.py"], check=True)
+        detach_local = os.path.join(TRAIN_DIR, "_colab_detach_tmp.py")
+        with open(detach_local, "w", encoding="utf-8") as df:
+            df.write(
+                "import os, subprocess\n"
+                "for stale in ('/content/TRAIN_EXIT_CODE.txt', '/content/train.log', '/content/setup.log'):\n"
+                "    if os.path.exists(stale): os.remove(stale)\n"
+                "with open('/content/run_setup.sh', 'w') as rf:\n"
+                "    rf.write('#!/usr/bin/env bash\\npython3 -u /content/train_job.py > /content/setup.log 2>&1 "
+                "|| echo 1 > /content/TRAIN_EXIT_CODE.txt\\n')\n"
+                "os.chmod('/content/run_setup.sh', 0o755)\n"
+                "subprocess.Popen(['nohup', '/content/run_setup.sh'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, "
+                "stderr=subprocess.DEVNULL, start_new_session=True)\n"
+                "print('DETACHED_SETUP_LAUNCHED', flush=True)\n"
+            )
+        try:
+            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "120", "-f", detach_local], check=True)
+        finally:
+            os.remove(detach_local)
 
         print("[monitor] Detached training running on T4 — polling via 60s kernel heartbeat (keeps Colab alive + immune to WebSocket drops)...", flush=True)
         t_start = time.time()
-        hb_local = os.path.join(TRAIN_DIR, f"_colab_hb_{args.version}.py")
-        with open(hb_local, "w", encoding="utf-8") as hf:
-            hf.write(
-                "import os\n"
-                "done = os.path.isfile('/content/TRAIN_EXIT_CODE.txt')\n"
-                "rc = open('/content/TRAIN_EXIT_CODE.txt').read().strip() if done else ''\n"
-                "last = ''\n"
-                "if os.path.isfile('/content/train.log'):\n"
-                "    lines = [ln.strip() for ln in open('/content/train.log', errors='replace').read().splitlines() if ln.strip()]\n"
-                "    last = lines[-1] if lines else ''\n"
-                "print(f'HB_STATUS done={int(done)} rc={rc} | {last[:150]}', flush=True)\n"
-            )
+        # Poll through the file API with hard timeouts: a `colab exec` heartbeat can hang for good on an
+        # unstable connection. TRAIN_EXIT_CODE.txt appears when the detached job (setup or training) ends.
         consec_failures = 0
-        try:
-            while True:
-                time.sleep(60)
-                elapsed = int(time.time() - t_start)
-                if elapsed > args.timeout:
-                    raise TimeoutError(f"Training exceeded timeout of {args.timeout}s")
-                hb = subprocess.run(
-                    ["colab", "exec", "-s", args.session, "--timeout", "60", "-f", hb_local],
-                    capture_output=True, text=True, check=False,
-                )
-                if hb.returncode != 0:
-                    consec_failures += 1
-                    print(f"[{elapsed//60:02d}m{elapsed%60:02d}s] heartbeat warning ({consec_failures}/4): {(hb.stderr or hb.stdout).strip()[-140:]}", flush=True)
-                    if consec_failures >= 4:
-                        raise RuntimeError("Colab session lost after 4 consecutive heartbeat failures.")
-                    continue
-                consec_failures = 0
-                out_lines = [ln.strip() for ln in hb.stdout.splitlines() if "HB_STATUS" in ln]
-                status_ln = out_lines[-1] if out_lines else hb.stdout.strip().splitlines()[-1] if hb.stdout.strip() else ""
-                print(f"[{elapsed//60:02d}m{elapsed%60:02d}s] {status_ln}", flush=True)
-                if "done=1 " in status_ln:
-                    rc_str = status_ln.split("rc=", 1)[1].split()[0]
-                    tmp_log = os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log")
-                    if subprocess.run(["colab", "download", "-s", args.session, "/content/train.log", tmp_log], capture_output=True, check=False).returncode == 0 and os.path.isfile(tmp_log):
-                        tail = open(tmp_log, "r", encoding="utf-8", errors="replace").read().splitlines()[-35:]
-                        print("\n=== COLAB TRAINING LOG TAIL ===\n" + "\n".join(tail), flush=True)
-                    if int(rc_str or "1") != 0:
-                        raise RuntimeError(f"Detached training worker exited with code {rc_str}")
-                    break
-        finally:
-            if os.path.exists(hb_local):
-                os.remove(hb_local)
+        tick = 0
+        rc_local = os.path.join(TRAIN_DIR, f"_colab_rc_{args.version}.txt")
+        log_local = os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log")
+        while True:
+            time.sleep(60)
+            tick += 1
+            elapsed = int(time.time() - t_start)
+            if elapsed > args.timeout:
+                raise TimeoutError(f"Training exceeded timeout of {args.timeout}s")
+            try:
+                ls = subprocess.run(["colab", "ls", "-s", args.session, "/content"], capture_output=True, text=True, timeout=120)
+            except subprocess.TimeoutExpired:
+                ls = None
+            if ls is None or ls.returncode != 0:
+                consec_failures += 1
+                print(f"[{elapsed//60:02d}m{elapsed%60:02d}s] heartbeat warning ({consec_failures}/6)", flush=True)
+                if consec_failures >= 6:
+                    raise RuntimeError("Colab session lost after 6 consecutive heartbeat failures.")
+                continue
+            consec_failures = 0
+            done = "TRAIN_EXIT_CODE.txt" in ls.stdout
+            last = ""
+            if done or tick % 3 == 1:
+                for remote in ("/content/train.log", "/content/setup.log"):
+                    try:
+                        dl = subprocess.run(["colab", "download", "-s", args.session, remote, log_local],
+                                            capture_output=True, text=True, timeout=180)
+                    except subprocess.TimeoutExpired:
+                        continue
+                    if dl.returncode == 0 and os.path.isfile(log_local):
+                        text = open(log_local, "r", encoding="utf-8", errors="replace").read().replace("\r", "\n")
+                        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+                        last = ("[setup] " if remote.endswith("setup.log") else "") + (lines[-1][:150] if lines else "")
+                        break
+            rc_str = ""
+            if done:
+                try:
+                    subprocess.run(["colab", "download", "-s", args.session, "/content/TRAIN_EXIT_CODE.txt", rc_local],
+                                   capture_output=True, text=True, timeout=120)
+                    rc_str = open(rc_local).read().strip() if os.path.isfile(rc_local) else "1"
+                except subprocess.TimeoutExpired:
+                    rc_str = ""
+            print(f"[{elapsed//60:02d}m{elapsed%60:02d}s] HB_STATUS done={int(done and rc_str != '')} rc={rc_str} | {last}", flush=True)
+            if done and rc_str != "":
+                if os.path.isfile(log_local):
+                    tail = open(log_local, "r", encoding="utf-8", errors="replace").read().replace("\r", "\n").splitlines()[-35:]
+                    print("\n=== COLAB TRAINING LOG TAIL ===\n" + "\n".join(tail), flush=True)
+                if int(rc_str or "1") != 0:
+                    raise RuntimeError(f"Detached training worker exited with code {rc_str}")
+                break
 
         print(f"\n=== [4/4] Downloading fine-tuned ONNX model bundle -> {out_model_dir} ===", flush=True)
         subprocess.run(["colab", "download", "-s", args.session, "/content/homr_dombra_bundle.zip", bundle_local], check=True)
@@ -279,7 +307,7 @@ def main() -> None:
             print("\n=== FINE-TUNING METRICS ===")
             print(open(metrics_file, "r", encoding="utf-8").read())
     finally:
-        for p_tmp in (launcher_local, os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log"), os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.rc")):
+        for p_tmp in (launcher_local, os.path.join(TRAIN_DIR, f"_colab_train_{args.version}.log"), os.path.join(TRAIN_DIR, f"_colab_rc_{args.version}.txt")):
             if os.path.exists(p_tmp):
                 os.remove(p_tmp)
         if not args.keep_colab:

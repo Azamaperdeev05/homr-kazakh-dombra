@@ -39,3 +39,4 @@ models/*/trainer_ckpts/
 models/*/val_cache/
 models/*/real_val_cache/
 benchmarks/results/bench_*.log
+omr_training/_colab_*
