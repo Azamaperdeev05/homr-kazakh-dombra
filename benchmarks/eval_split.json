@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "description": "Locked evaluation split. Pieces listed in lockedTestPieces must never enter any training pack (real gold, synthetic re-renders or noisy-student mining). Report test numbers once per release; tune on the dev split only.",
+  "lockedTestPieces": [
+    {
+      "pieceId": "qosalqa_homr",
+      "title": "Қосалқа",
+      "composer": "Дина Нұрпейісова",
+      "titleAliases": [
+        "қосалқа",
+        "косалка",
+        "qosalqa",
+        "kosalka",
+        "qossalqa"
+      ],
+      "groundTruth": "full score (benchmarks bench pack: qosalqa/qosalqa_gold.musicxml) + 12 staves in dombra_dataset/",
+      "note": "Was used in training for v2-v5 (9/12 gold staves as images, all 12 as synthetic re-renders). v2-v5 Qosalqa numbers are therefore not held-out."
+    },
+    {
+      "pieceId": "aday",
+      "title": "Адай",
+      "composer": "Құрманғазы",
+      "titleAliases": [
+        "адай",
+        "adai",
+        "aday"
+      ],
+      "groundTruth": "missing: structural audit only, full human transcription needed"
+    },
+    {
+      "pieceId": "sarzhaylau",
+      "title": "Саржайлау",
+      "composer": "Тәттімбет",
+      "titleAliases": [
+        "саржайлау",
+        "сарыжайлау",
+        "сары жайлау",
+        "sarzhaylau",
+        "saryzhaylau",
+        "sarzhailau",
+        "saryzhailau",
+        "sary zhaylau"
+      ],
+      "groundTruth": "missing: structural audit only, full human transcription needed"
+    },
+    {
+      "pieceId": "aman_bol_sheshem_aman_bol_kuy",
+      "title": "Аман бол, шешем, аман бол",
+      "composer": "Құрманғазы",
+      "titleAliases": [
+        "аман бол",
+        "aman bol"
+      ],
+      "groundTruth": "19 musician-verified staves in dombra_dataset/ (corrected homr_dombra_v4 output; 15 of 21 bars with a printed meter do not fill it)",
+      "note": "Locked on 2026-12-17 to grow the test set to 2 kuis / 31 staves. Was training data for v5 and v6, so their numbers on it are contaminated."
+    }
+  ],
+  "excludeFromMining": [],
+  "todo": "Add 5-7 more locked test kuis from other books, composers and print qualities, each transcribed from scratch (not by correcting model output)."
+}

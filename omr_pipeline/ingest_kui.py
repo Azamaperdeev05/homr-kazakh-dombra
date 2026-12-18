@@ -32,6 +32,8 @@ from PIL import Image
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PIPELINE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(REPO_ROOT, "omr_training"))
+from homr_pin import HOMR_CPU_SPEC, HOMR_CUDA_SPEC  # noqa: E402
 RUN_HOMR_CUSTOM = os.path.join(REPO_ROOT, "omr_training", "run_homr_custom.py")
 REVIEW_APP_DIR = os.path.join(REPO_ROOT, "omr_review_app")
 APP_DATA_DIR = os.path.join(REVIEW_APP_DIR, "data")
@@ -40,6 +42,7 @@ OUT_ROOT = os.path.join(REPO_ROOT, "omr_output")
 
 sys.path.insert(0, PIPELINE_DIR)
 from dombra_bowing import inject_bowing_into_musicxml  # noqa: E402
+from dombra_tab import tab_musicxml_file  # noqa: E402
 from dombra_postprocess import postprocess_musicxml  # noqa: E402
 SCAN_RESTORER_PY = os.path.join(PIPELINE_DIR, "scan_restorer.py")
 
@@ -115,13 +118,13 @@ def run_homr_local(
             flags.extend(["--uncertainty-json", unc_json])
         print(f"[homr local] Running with custom weights '{custom_weights}' ({' '.join(flags) or 'default'}) on {len(pages)} pages...", flush=True)
         cmd = [
-            "uvx", "--python", "3.12", "--from", "homr[cpu]", "python",
+            "uvx", "--python", "3.12", "--from", HOMR_CPU_SPEC, "python",
             RUN_HOMR_CUSTOM, "--weights-dir", os.path.abspath(custom_weights),
             *flags, "--write-staff-positions", *pages,
         ]
     else:
         print(f"[homr local] Running stock homr on {len(pages)} pages...", flush=True)
-        cmd = ["uvx", "--python", "3.12", "--from", "homr[cpu]", "homr", "--write-staff-positions", *pages]
+        cmd = ["uvx", "--python", "3.12", "--from", HOMR_CPU_SPEC, "homr", "--write-staff-positions", *pages]
     subprocess.run(cmd, cwd=work_dir, check=True)
     merged = os.path.join(os.path.dirname(pages[0]), os.path.splitext(os.path.basename(pages[0]))[0] + ".musicxml")
     staff_txts = [os.path.splitext(p)[0] + ".txt" for p in pages]
@@ -182,12 +185,12 @@ def run_homr_colab(
                     "with zipfile.ZipFile('/content/custom_weights.zip') as zf:\n"
                     "    zf.extractall('/content/custom_weights')\n"
                     f"extra_flags = {flags_repr}\n"
-                    "cmd = [uvx, '--python', '3.12', '--from', 'homr[cuda]', 'python', "
+                    f"cmd = [uvx, '--python', '3.12', '--from', '{HOMR_CUDA_SPEC}', 'python', "
                     "'/content/custom_weights/run_homr_custom.py', '--weights-dir', '/content/custom_weights', "
                     "'--uncertainty-json', '/content/homr_job/decoder_uncertainty.json', "
                     "*extra_flags, '--write-staff-positions', *pages]\n"
                     if use_custom
-                    else "cmd = [uvx, '--python', '3.12', '--from', 'homr[cuda]', 'homr', '--write-staff-positions', *pages]\n"
+                    else f"cmd = [uvx, '--python', '3.12', '--from', '{HOMR_CUDA_SPEC}', 'homr', '--write-staff-positions', *pages]\n"
                 )
                 + "subprocess.run(cmd, check=True)\n"
                 "with zipfile.ZipFile('/content/homr_out.zip', 'w', zipfile.ZIP_DEFLATED) as zf:\n"
@@ -533,6 +536,11 @@ def main() -> None:
     parser.add_argument("--custom-weights", default=None, help="Directory with custom fine-tuned homr ONNX weights (e.g. models/homr_dombra_v4)")
     parser.add_argument("--v4", action="store_true", help="Enable full v4 pipeline: auto-restore + constrained decoding + dombra-mode + П/V bowing injection")
     parser.add_argument("--v5", action="store_true", help="Enable full v5 pipeline: v4 + Beat-Aware Beam Search (K=4)")
+    parser.add_argument(
+        "--v7", action="store_true",
+        help="Recommended (best measured on the locked test split): auto-restore + constrained decoding + "
+             "dombra-mode + П/V bowing, no beam search; use with --custom-weights models/homr_dombra_v7",
+    )
     parser.add_argument("--beam-size", type=int, default=1, help="Beam width for Beat-Aware Beam Search (e.g. 4)")
     parser.add_argument("--auto-restore", action="store_true", help="Enable Stage-0 adaptive broken-staff-line restorer")
     parser.add_argument("--constrained-decoding", action="store_true", help="Enable Stage-3 grammar-constrained decoding")
@@ -542,21 +550,25 @@ def main() -> None:
     parser.add_argument("--colab-session", default="homr-gpu", help="Colab session name when --backend colab")
     parser.add_argument("--keep-colab", action="store_true", help="Do not stop Colab session after job")
     parser.add_argument("--skip-postprocess", action="store_true", help="Skip Kazakh Dombra Post-Processor")
+    parser.add_argument(
+        "--tab", default=None, metavar="TUNING",
+        help="Also write dombra tablature (string/fret): auto, quart (D4-G4), quint (D4-A4) or HIGH,LOW",
+    )
     args = parser.parse_args()
 
     extra_custom_flags: list[str] = []
-    if args.v5 or args.v4 or args.auto_restore:
+    if args.v7 or args.v5 or args.v4 or args.auto_restore:
         extra_custom_flags.append("--auto-restore")
-    if args.v5 or args.v4 or args.constrained_decoding:
+    if args.v7 or args.v5 or args.v4 or args.constrained_decoding:
         extra_custom_flags.append("--constrained-decoding")
-    if args.v5 or args.v4 or args.dombra_mode:
+    if args.v7 or args.v5 or args.v4 or args.dombra_mode:
         extra_custom_flags.append("--dombra-mode")
     beam_k = max(4 if args.v5 else 1, args.beam_size)
     if beam_k > 1:
         extra_custom_flags.extend(["--beam-size", str(beam_k)])
     if args.tta:
         extra_custom_flags.append("--tta")
-    use_bowing = bool(args.v5 or args.v4 or args.detect_bowing)
+    use_bowing = bool(args.v7 or args.v5 or args.v4 or args.detect_bowing)
 
     pdf_path = os.path.abspath(args.pdf)
     if not os.path.isfile(pdf_path):
@@ -619,6 +631,14 @@ def main() -> None:
         mid_dst = os.path.join(out_dir, f"{piece_id}_homr.mid")
         score.write("midi", fp=mid_dst)
 
+        tab_lines = ""
+        if args.tab:
+            tab_xml = os.path.join(out_dir, f"{piece_id}_tab.musicxml")
+            tab_txt = os.path.join(out_dir, f"{piece_id}_tab.txt")
+            tres = tab_musicxml_file(fixed_dst, tab_xml, tuning=args.tab, text_out=tab_txt)
+            print("Dombra tablature:", json.dumps(tres.to_dict(), ensure_ascii=False))
+            tab_lines = f"  Tab:      {tab_xml} ({tres.tuning}, {len(tres.unplayable)} unplayable notes)\n"
+
         # Crop original system images and package for Review Workbench
         orig_dir = os.path.join(APP_DATA_DIR, piece_id, "orig")
         crops_meta = crop_systems_from_staff_txts(pages, staff_txts, orig_dir)
@@ -640,6 +660,7 @@ def main() -> None:
         f"\nDONE! '{title}' ingested ({score_data['totalSystems']} systems, {score_data['totalMeasures']} measures).\n"
         f"  MusicXML: {fixed_dst}\n"
         f"  MIDI:     {mid_dst}\n"
+        f"{tab_lines}"
         f"  Review:   http://127.0.0.1:8780/?piece={piece_id}"
     )
 

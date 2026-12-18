@@ -1,0 +1,921 @@
+{
+  "startedAt": "2026-12-17 17:19:02",
+  "homrVersion": null,
+  "note": "Staff-level evaluation on locked test gold staves. v2-v5 trained on Qosalqa staves, so their numbers here are contaminated; stock vs stock+flags is clean.",
+  "benchmarks": {
+    "locked_test_staves": {
+      "dataset": "locked_test_staves",
+      "pieces": [
+        "aday",
+        "qosalqa_homr",
+        "sarzhaylau"
+      ],
+      "stock": {
+        "weights": "stock",
+        "flags": [],
+        "summary": {
+          "total": 12,
+          "coverage": 12,
+          "omrNedPct": 11.83,
+          "notesNedPct": 11.34,
+          "serPct": 11.53,
+          "noteF1Pct": 88.27,
+          "pitchF1Pct": 91.58
+        },
+        "samples": [
+          {
+            "id": "qosalqa_homr_sys_01",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_02",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.64,
+            "notesNedPct": 1.01,
+            "serPct": 3.51,
+            "noteF1Pct": 98.99,
+            "pitchF1Pct": 98.99,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_03",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.69,
+            "notesNedPct": 0.0,
+            "serPct": 1.82,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_06",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 35.14,
+            "notesNedPct": 32.97,
+            "serPct": 23.33,
+            "noteF1Pct": 64.58,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_09",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.7,
+            "notesNedPct": 0.0,
+            "serPct": 3.7,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_10",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 3.23,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_11",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.08,
+            "notesNedPct": 0.0,
+            "serPct": 4.55,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_14",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 97.95,
+            "notesNedPct": 100.0,
+            "serPct": 87.18,
+            "noteF1Pct": 0.0,
+            "pitchF1Pct": 0.0,
+            "spuriousClefs": 1
+          },
+          {
+            "id": "qosalqa_homr_sys_19",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_20",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.74,
+            "notesNedPct": 0.0,
+            "serPct": 2.08,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_21",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.61,
+            "notesNedPct": 0.0,
+            "serPct": 2.86,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_22",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 2.7,
+            "notesNedPct": 2.16,
+            "serPct": 6.06,
+            "noteF1Pct": 95.65,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          }
+        ],
+        "runtimeSec": 16.9
+      },
+      "stock_flags": {
+        "weights": "stock",
+        "flags": [
+          "--auto-restore",
+          "--constrained-decoding",
+          "--dombra-mode"
+        ],
+        "summary": {
+          "total": 12,
+          "coverage": 12,
+          "omrNedPct": 3.86,
+          "notesNedPct": 3.01,
+          "serPct": 4.47,
+          "noteF1Pct": 96.6,
+          "pitchF1Pct": 99.92
+        },
+        "samples": [
+          {
+            "id": "qosalqa_homr_sys_01",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_02",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.64,
+            "notesNedPct": 1.01,
+            "serPct": 3.51,
+            "noteF1Pct": 98.99,
+            "pitchF1Pct": 98.99,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_03",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.69,
+            "notesNedPct": 0.0,
+            "serPct": 1.82,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_06",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 35.14,
+            "notesNedPct": 32.97,
+            "serPct": 23.33,
+            "noteF1Pct": 64.58,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_09",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.7,
+            "notesNedPct": 0.0,
+            "serPct": 3.7,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_10",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 3.23,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_11",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.08,
+            "notesNedPct": 0.0,
+            "serPct": 4.55,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_14",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 2.36,
+            "notesNedPct": 0.0,
+            "serPct": 2.56,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_19",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_20",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.74,
+            "notesNedPct": 0.0,
+            "serPct": 2.08,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_21",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.61,
+            "notesNedPct": 0.0,
+            "serPct": 2.86,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_22",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 2.7,
+            "notesNedPct": 2.16,
+            "serPct": 6.06,
+            "noteF1Pct": 95.65,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          }
+        ],
+        "runtimeSec": 15.6
+      },
+      "v4_flags": {
+        "weights": "models/homr_dombra_v4",
+        "flags": [
+          "--auto-restore",
+          "--constrained-decoding",
+          "--dombra-mode"
+        ],
+        "summary": {
+          "total": 12,
+          "coverage": 12,
+          "omrNedPct": 3.47,
+          "notesNedPct": 2.75,
+          "serPct": 4.08,
+          "noteF1Pct": 97.05,
+          "pitchF1Pct": 100.0
+        },
+        "samples": [
+          {
+            "id": "qosalqa_homr_sys_01",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_02",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 1.75,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_03",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.69,
+            "notesNedPct": 0.0,
+            "serPct": 1.82,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_06",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 35.14,
+            "notesNedPct": 32.97,
+            "serPct": 23.33,
+            "noteF1Pct": 64.58,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_09",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.7,
+            "notesNedPct": 0.0,
+            "serPct": 3.7,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_10",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 3.23,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_11",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.08,
+            "notesNedPct": 0.0,
+            "serPct": 4.55,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_14",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 2.56,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_19",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_20",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.74,
+            "notesNedPct": 0.0,
+            "serPct": 2.08,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_21",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.61,
+            "notesNedPct": 0.0,
+            "serPct": 2.86,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_22",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 3.03,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          }
+        ],
+        "runtimeSec": 20.2
+      },
+      "v5": {
+        "weights": "models/homr_dombra_v5",
+        "flags": [],
+        "summary": {
+          "total": 12,
+          "coverage": 12,
+          "omrNedPct": 3.47,
+          "notesNedPct": 2.75,
+          "serPct": 4.08,
+          "noteF1Pct": 97.05,
+          "pitchF1Pct": 100.0
+        },
+        "samples": [
+          {
+            "id": "qosalqa_homr_sys_01",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_02",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 1.75,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_03",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.69,
+            "notesNedPct": 0.0,
+            "serPct": 1.82,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_06",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 35.14,
+            "notesNedPct": 32.97,
+            "serPct": 23.33,
+            "noteF1Pct": 64.58,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_09",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.7,
+            "notesNedPct": 0.0,
+            "serPct": 3.7,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_10",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 3.23,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_11",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.08,
+            "notesNedPct": 0.0,
+            "serPct": 4.55,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_14",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 2.56,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_19",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_20",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.74,
+            "notesNedPct": 0.0,
+            "serPct": 2.08,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_21",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.61,
+            "notesNedPct": 0.0,
+            "serPct": 2.86,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_22",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 3.03,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          }
+        ],
+        "runtimeSec": 20.2
+      },
+      "v5_flags": {
+        "weights": "models/homr_dombra_v5",
+        "flags": [
+          "--auto-restore",
+          "--constrained-decoding",
+          "--dombra-mode"
+        ],
+        "summary": {
+          "total": 12,
+          "coverage": 12,
+          "omrNedPct": 3.47,
+          "notesNedPct": 2.75,
+          "serPct": 4.08,
+          "noteF1Pct": 97.05,
+          "pitchF1Pct": 100.0
+        },
+        "samples": [
+          {
+            "id": "qosalqa_homr_sys_01",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_02",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 1.75,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_03",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.69,
+            "notesNedPct": 0.0,
+            "serPct": 1.82,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_06",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 35.14,
+            "notesNedPct": 32.97,
+            "serPct": 23.33,
+            "noteF1Pct": 64.58,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_09",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.7,
+            "notesNedPct": 0.0,
+            "serPct": 3.7,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_10",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 3.23,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_11",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.08,
+            "notesNedPct": 0.0,
+            "serPct": 4.55,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_14",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 2.56,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_19",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_20",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.74,
+            "notesNedPct": 0.0,
+            "serPct": 2.08,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_21",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.61,
+            "notesNedPct": 0.0,
+            "serPct": 2.86,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_22",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 3.03,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          }
+        ],
+        "runtimeSec": 20.0
+      },
+      "v5_flags_beam4": {
+        "weights": "models/homr_dombra_v5",
+        "flags": [
+          "--auto-restore",
+          "--constrained-decoding",
+          "--dombra-mode",
+          "--beam-size",
+          "4"
+        ],
+        "summary": {
+          "total": 12,
+          "coverage": 12,
+          "omrNedPct": 1.94,
+          "notesNedPct": 1.23,
+          "serPct": 3.24,
+          "noteF1Pct": 98.79,
+          "pitchF1Pct": 100.0
+        },
+        "samples": [
+          {
+            "id": "qosalqa_homr_sys_01",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_02",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 1.75,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_03",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.69,
+            "notesNedPct": 0.0,
+            "serPct": 1.82,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_06",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 16.76,
+            "notesNedPct": 14.77,
+            "serPct": 13.33,
+            "noteF1Pct": 85.42,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_09",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.7,
+            "notesNedPct": 0.0,
+            "serPct": 3.7,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_10",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.65,
+            "notesNedPct": 0.0,
+            "serPct": 3.23,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_11",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 1.08,
+            "notesNedPct": 0.0,
+            "serPct": 4.55,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_14",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 2.56,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_19",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.0,
+            "notesNedPct": 0.0,
+            "serPct": 0.0,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_20",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.74,
+            "notesNedPct": 0.0,
+            "serPct": 2.08,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_21",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.61,
+            "notesNedPct": 0.0,
+            "serPct": 2.86,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          },
+          {
+            "id": "qosalqa_homr_sys_22",
+            "pieceId": "qosalqa_homr",
+            "ok": true,
+            "omrNedPct": 0.68,
+            "notesNedPct": 0.0,
+            "serPct": 3.03,
+            "noteF1Pct": 100.0,
+            "pitchF1Pct": 100.0,
+            "spuriousClefs": 0
+          }
+        ],
+        "runtimeSec": 22.6
+      }
+    }
+  }
+}

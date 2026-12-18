@@ -1,0 +1,14 @@
+{
+  "pagesTotal": 141,
+  "pagesTranscribed": 135,
+  "pagesAligned": 122,
+  "systemsExamined": 1036,
+  "systemsAccepted": 412,
+  "rejectedMisalignedPage": 13,
+  "rejectedBeatMismatch": 205,
+  "rejectedTooShortOrArtifacts": 101,
+  "rejectedGutterOrAspect": 33,
+  "rejectedTokenRoundtrip": 0,
+  "rejectedTeacherDisagreement": 285,
+  "agreementGate": true
+}

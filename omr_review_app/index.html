@@ -575,6 +575,18 @@
     .m-pill.m-error { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
     .m-pill.m-check { background: var(--check-bg); border-color: var(--check-border); color: var(--check); }
     .m-pill.m-playing { box-shadow: 0 0 0 2px var(--play); }
+    .m-pill .m-type {
+      display: none;
+      border: none;
+      border-left: 1px solid var(--line);
+      background: transparent;
+      color: inherit;
+      font-size: 12px;
+      padding: 3px 4px;
+      max-width: 150px;
+    }
+    .m-pill.m-error .m-type,
+    .m-pill.m-check .m-type { display: inline-block; }
 
     .note-row {
       display: flex;
@@ -761,6 +773,25 @@
   <div class="toast" id="toast"></div>
 
   <script>
+    // Error taxonomy: what is wrong in a measure. "engraving" means the music is right and only the
+    // layout differs (stem direction, beam slant); it is not counted as a recognition error.
+    const ERROR_TYPES = [
+      ["", "Қате түрі..."],
+      ["pitch", "Нота биіктігі"],
+      ["rhythm", "Ырғақ / ұзақтық"],
+      ["missing", "Нота жетіспейді"],
+      ["extra", "Артық нота"],
+      ["accidental", "Альтерация белгісі"],
+      ["tie_slur", "Лига / байланыс"],
+      ["meter_barline", "Өлшем / такт сызығы"],
+      ["engraving", "Тек безендіру (штиль, ребро)"],
+    ];
+
+    function errorTypeOptions(selected) {
+      return ERROR_TYPES.map(([v, label]) =>
+        `<option value="${v}"${v === selected ? " selected" : ""}>${label}</option>`).join("");
+    }
+
     const ICONS = {
       ok: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>`,
       err: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
@@ -776,7 +807,7 @@
       catalog: [],
       datasetStats: { totalSamples: 0, totalPieces: 0 },
       score: null,
-      review: { pieceId: "qosalqa_homr", systems: {}, measures: {}, notes: {} },
+      review: { pieceId: "qosalqa_homr", systems: {}, measures: {}, notes: {}, errorTypes: {} },
       svgCache: new Map(),
       viewMode: "focus", // "focus" | "list"
       filter: "all",     // "all" | "unreviewed" | "error" | "ok"
@@ -979,6 +1010,9 @@
       } else {
         delete state.review.measures[key];
       }
+      if (next !== "error" && next !== "check") {
+        delete state.review.errorTypes[key];
+      }
 
       // Sync system status cleanly based on measure verdicts
       const sys = state.score.systems.find(s => s.id === sysId);
@@ -1126,6 +1160,8 @@
           const suffix = mv === "ok" ? " · дұрыс" : mv === "error" ? " · қате" : mv === "check" ? " · күмәнді" : "";
           pillStatus.textContent = `Т.${m}${suffix}`;
         }
+        const typeSel = cardEl.querySelector(`.m-type[data-m="${m}"]`);
+        if (typeSel) typeSel.value = state.review.errorTypes[String(m)] || "";
       }
     }
 
@@ -1161,6 +1197,9 @@
             <button type="button" class="m-toggle" data-m="${m}" title="Мәртебені ауыстыру (Дұрыс / Қате / Күмәнді)">
               <span class="m-lbl">Т.${m}${suffix}</span>
             </button>
+            <select class="m-type" data-m="${m}" title="Қате түрі: такт ${m}">
+              ${errorTypeOptions(state.review.errorTypes[String(m)] || "")}
+            </select>
             <button type="button" class="m-play-btn" data-m="${m}" title="Такт ${m} тыңдау">
               ${ICONS.play}
             </button>
@@ -1235,6 +1274,13 @@
       });
       card.querySelectorAll(".m-play-btn").forEach(btn => {
         btn.addEventListener("click", () => playMeasures([parseInt(btn.dataset.m, 10)], null));
+      });
+      card.querySelectorAll(".m-type").forEach(sel => {
+        sel.addEventListener("change", () => {
+          if (sel.value) state.review.errorTypes[sel.dataset.m] = sel.value;
+          else delete state.review.errorTypes[sel.dataset.m];
+          scheduleSave();
+        });
       });
 
       const noteInput = card.querySelector(".note-input");
@@ -1399,6 +1445,7 @@
         systems: rev.systems || {},
         measures: rev.measures || {},
         notes: rev.notes || {},
+        errorTypes: rev.errorTypes || {},
       };
       state.activeSysId = state.score.systems[0]?.id || 1;
 

@@ -22,7 +22,17 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRAIN_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPE_DIR = os.path.join(REPO_ROOT, "omr_pipeline")
 
-EXCLUDED_TEST_TITLES = ("қосалқа", "адай", "саржайлау", "сарыжайлау", "аман бол")
+sys.path.insert(0, TRAIN_DIR)
+import dataset_split  # noqa: E402
+from homr_pin import HOMR_CUDA_SPEC, HOMR_GIT_TAG, HOMR_GIT_URL  # noqa: E402
+
+# Locked test pieces and existing gold pieces come from benchmarks/eval_split.json. Titles are matched
+# after transliteration, so spelling variants ("Сары жайлау", "Sarzhaylau") are excluded too.
+SPLIT_CONFIG = dataset_split.load_split_config()
+
+
+def _is_excluded_title(title: str) -> bool:
+    return dataset_split.title_matches_test_piece(title, SPLIT_CONFIG, include_mining_excludes=True)
 
 
 def select_diverse_leak_free_kui_ids(max_books: int = 45, max_pages_total: int = 90) -> list[dict]:
@@ -37,8 +47,7 @@ def select_diverse_leak_free_kui_ids(max_books: int = 45, max_pages_total: int =
 
     # Pass 1: 1 clean 1-to-2-page kui per distinct book collection (maximum font/book diversity!)
     for it in catalog["items"]:
-        title_l = it["t"].lower()
-        if any(ex in title_l for ex in EXCLUDED_TEST_TITLES):
+        if _is_excluded_title(it["t"]):
             continue
         col = it["c"]
         if col in seen_collections:
@@ -56,8 +65,7 @@ def select_diverse_leak_free_kui_ids(max_books: int = 45, max_pages_total: int =
         for it in catalog["items"]:
             if it["id"] in used_ids:
                 continue
-            title_l = it["t"].lower()
-            if any(ex in title_l for ex in EXCLUDED_TEST_TITLES):
+            if _is_excluded_title(it["t"]):
                 continue
             if 1 <= it["p"] <= 2 and 25 <= it["kb"] <= 700:
                 picked.append(it)
@@ -73,6 +81,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Mine leak-free Noisy Student real Kazakh staves on Colab T4")
     parser.add_argument("--weights-dir", default=os.path.join(REPO_ROOT, "models", "homr_dombra_v4"))
     parser.add_argument("--max-books", type=int, default=95)
+    parser.add_argument(
+        "--second-weights-dir", default=None,
+        help="Second teacher for the agreement gate: a weights dir, or 'stock' for homr's own weights (most independent)",
+    )
+    parser.add_argument("--reuse-session", action="store_true", help="Use an existing Colab session (skip `colab new`)")
+    parser.add_argument("--keep-colab", action="store_true", help="Do not stop the Colab session afterwards")
+    parser.add_argument("--exec-timeout", type=int, default=5400, help="Seconds for the remote mining run")
+    parser.add_argument("--max-disagreement", type=float, default=0.0)
     parser.add_argument("--max-pages", type=int, default=140)
     parser.add_argument("--session", default="homr-mine-r2")
     parser.add_argument("--out-dir", default=os.path.join(TRAIN_DIR, "noisy_student_real_r2"))
@@ -116,11 +132,24 @@ def main() -> None:
             zf.write(os.path.join(PIPE_DIR, "dombra_postprocess.py"), "dombra_postprocess.py")
             zf.write(os.path.join(PIPE_DIR, "scan_restorer.py"), "scan_restorer.py")
             zf.write(os.path.join(TRAIN_DIR, "run_homr_custom.py"), "run_homr_custom.py")
+            zf.write(os.path.join(TRAIN_DIR, "dataset_split.py"), "dataset_split.py")
+            zf.write(os.path.join(TRAIN_DIR, "pseudo_label_agreement.py"), "pseudo_label_agreement.py")
 
         weights_zip = os.path.join(tmp, "weights_v3.zip")
         with zipfile.ZipFile(weights_zip, "w", zipfile.ZIP_DEFLATED) as zf:
             for fp in onnx_files:
                 zf.write(fp, os.path.basename(fp))
+
+        weights_b_zip = None
+        use_stock_b = args.second_weights_dir == "stock"
+        if args.second_weights_dir and not use_stock_b:
+            onnx_b = sorted(glob.glob(os.path.join(os.path.abspath(args.second_weights_dir), "*.onnx")))
+            if len(onnx_b) < 2:
+                raise SystemExit(f"Expected ONNX weights in {args.second_weights_dir}")
+            weights_b_zip = os.path.join(tmp, "weights_teacher_b.zip")
+            with zipfile.ZipFile(weights_b_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                for fp in onnx_b:
+                    zf.write(fp, os.path.basename(fp))
 
         print(
             f"[mine] Packing done: pages={os.path.getsize(pages_zip)//(1024*1024)} MB, "
@@ -128,11 +157,14 @@ def main() -> None:
             flush=True,
         )
 
-        subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
+        if not args.reuse_session:
+            subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
         try:
             subprocess.run(["colab", "upload", "-s", args.session, pages_zip, "/content/mine_pages.zip"], check=True)
             subprocess.run(["colab", "upload", "-s", args.session, tools_zip, "/content/mine_tools.zip"], check=True)
             subprocess.run(["colab", "upload", "-s", args.session, weights_zip, "/content/weights_v3.zip"], check=True)
+            if weights_b_zip:
+                subprocess.run(["colab", "upload", "-s", args.session, weights_b_zip, "/content/weights_teacher_b.zip"], check=True)
             subprocess.run(
                 ["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, "colab_mine_worker.py"), "/content/colab_mine_worker.py"],
                 check=True,
@@ -154,22 +186,33 @@ def main() -> None:
                     "    ('/content/mine_pages.zip', '/content/mine_pages'),\n"
                     "    ('/content/mine_tools.zip', '/content/mine_tools'),\n"
                     "    ('/content/weights_v3.zip', '/content/homr_dombra_v3'),\n"
-                    "]:\n"
+                    + ("    ('/content/weights_teacher_b.zip', '/content/teacher_b'),\n" if weights_b_zip else "")
+                    + "]:\n"
                     "    os.makedirs(d, exist_ok=True)\n"
                     "    with zipfile.ZipFile(z) as zf: zf.extractall(d)\n"
                     "if not os.path.isdir('/content/homr/.git'):\n"
-                    "    run_stream(['git', 'clone', '--depth', '1', 'https://github.com/liebharc/homr.git', '/content/homr'])\n"
+                    f"    run_stream(['git', 'clone', '--depth', '1', '--branch', '{HOMR_GIT_TAG}', '{HOMR_GIT_URL}', '/content/homr'])\n"
                     "uv = shutil.which('uv') or '/usr/local/bin/uv'\n"
                     "venv_py = '/content/mine_venv/bin/python'\n"
                     "if not os.path.isfile(venv_py):\n"
                     "    run_stream([uv, 'venv', '--python', '3.12', '/content/mine_venv'])\n"
-                    "    run_stream([uv, 'pip', 'install', '--python', venv_py, 'homr[cuda]', 'editdistance'])\n"
+                    f"    run_stream([uv, 'pip', 'install', '--python', venv_py, '{HOMR_CUDA_SPEC}', 'editdistance'])\n"
                     "    run_stream([uv, 'pip', 'install', '--python', venv_py, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch'])\n"
                     "run_stream([venv_py, '-m', 'homr.main', '--init', '--no-title'])\n"
-                    "run_stream([venv_py, '-u', '/content/colab_mine_worker.py'])\n"
+                    + (
+                        "teacher_b = subprocess.check_output([venv_py, '-c', 'import homr.transformer.configs as c, os; "
+                        "print(os.path.dirname(c.__file__))'], text=True).strip()\n"
+                        if use_stock_b else "teacher_b = '/content/teacher_b'\n"
+                    )
+                    + "run_stream([venv_py, '-u', '/content/colab_mine_worker.py'"
+                    + (
+                        f", '--second-weights-dir', teacher_b, '--max-disagreement', '{args.max_disagreement}'"
+                        if (weights_b_zip or use_stock_b) else ""
+                    )
+                    + "])\n"
                 )
 
-            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "2700", "-f", launch_py], check=True)
+            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", str(args.exec_timeout), "-f", launch_py], check=True)
             dl_zip = os.path.join(tmp, "noisy_student_mined.zip")
             subprocess.run(["colab", "download", "-s", args.session, "/content/noisy_student_mined.zip", dl_zip], check=True)
             if os.path.exists(args.out_dir):
@@ -182,8 +225,9 @@ def main() -> None:
             if os.path.isfile(stats_p):
                 print(open(stats_p, "r", encoding="utf-8").read())
         finally:
-            print(f"[colab] Stopping session '{args.session}' (Zero Idle Burn)...", flush=True)
-            subprocess.run(["colab", "stop", "-s", args.session], check=False)
+            if not args.keep_colab:
+                print(f"[colab] Stopping session '{args.session}' (Zero Idle Burn)...", flush=True)
+                subprocess.run(["colab", "stop", "-s", args.session], check=False)
 
 
 if __name__ == "__main__":

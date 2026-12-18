@@ -26,6 +26,8 @@ import zipfile
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRAIN_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR = os.path.join(REPO_ROOT, "models")
+sys.path.insert(0, TRAIN_DIR)
+from homr_pin import HOMR_GIT_TAG, HOMR_GIT_URL, git_clone_cmd  # noqa: E402
 
 
 def main() -> None:
@@ -49,12 +51,22 @@ def main() -> None:
     parser.add_argument("--local-homr-root", default=None, help="Path to local liebharc/homr clone when using --local-mps")
     parser.add_argument("--timeout", type=int, default=5400, help="Colab exec timeout in seconds")
     parser.add_argument("--keep-colab", action="store_true", help="Keep Colab session alive after run")
+    parser.add_argument("--reuse-session", action="store_true", help="Use an existing Colab session (skip `colab new`; keeps the installed venv)")
+    parser.add_argument("--recombine-ratio", type=float, default=0.25, help="Share of synthetic systems built from real measures (0 = templates only)")
+    parser.add_argument("--wise-ft-alphas", default="0.5,0.7,0.85,1.0", help="WiSE-FT alphas ('' disables)")
+    parser.add_argument(
+        "--finalize-existing", action="store_true",
+        help="Recover a run whose training finished on the VM: keep the pack and checkpoints there, run soup/WiSE-FT/export only",
+    )
     args = parser.parse_args()
 
     pack_dir = os.path.join(TRAIN_DIR, f"build_pack_{args.version}")
     pack_zip = os.path.join(TRAIN_DIR, f"dombra_train_pack_{args.version}.zip")
 
-    if args.reuse_pack and os.path.isfile(pack_zip):
+    if args.finalize_existing:
+        args.reuse_session = True
+        print("=== [1/4] Finalize mode: using the pack and checkpoints already on the VM ===", flush=True)
+    elif args.reuse_pack and os.path.isfile(pack_zip):
         print(f"=== [1/4] Reusing existing training pack: {pack_zip} ({os.path.getsize(pack_zip)//1024} KB) ===", flush=True)
     else:
         print(
@@ -73,6 +85,7 @@ def main() -> None:
             gen_cmd.append("--dynamic")
         if args.noisy_student_dir:
             gen_cmd.extend(["--noisy-student-dir", os.path.abspath(args.noisy_student_dir)])
+        gen_cmd.extend(["--recombine-ratio", str(args.recombine_ratio)])
         subprocess.run(gen_cmd, check=True)
 
     if args.local_mps:
@@ -81,12 +94,12 @@ def main() -> None:
         local_py = os.path.join(args.local_venv, "bin", "python") if args.local_venv else sys.executable
         homr_root = os.path.abspath(args.local_homr_root) if args.local_homr_root else os.path.join(TRAIN_DIR, "_homr_src")
         if not os.path.isdir(os.path.join(homr_root, ".git")):
-            subprocess.run(["git", "clone", "--depth", "1", "https://github.com/liebharc/homr.git", homr_root], check=True)
+            subprocess.run(git_clone_cmd(homr_root), check=True)
         if not os.path.isfile(os.path.join(pack_dir, "pack_manifest.json")):
             os.makedirs(pack_dir, exist_ok=True)
             with zipfile.ZipFile(pack_zip) as zf:
                 zf.extractall(pack_dir)
-        print(f"\n=== [2/2] Running v4 fine-tuning + ONNX export locally on Apple Silicon MPS -> {out_model_dir} ===", flush=True)
+        print(f"\n=== [2/2] Running fine-tuning + ONNX export locally on Apple Silicon MPS -> {out_model_dir} ===", flush=True)
         cmd = [
             local_py, "-u", os.path.join(TRAIN_DIR, "colab_finetune_worker.py"),
             "--homr-root", homr_root,
@@ -99,8 +112,11 @@ def main() -> None:
             "--replay-grandstaff", str(args.replay_grandstaff),
             "--ns-oversample", str(args.ns_oversample),
             "--ss-end-prob", str(args.ss_end_prob),
+            "--wise-ft-alphas", args.wise_ft_alphas,
             "--mps-bf16",
         ]
+        if args.finalize_existing:
+            cmd.append("--finalize-from-checkpoints")
         subprocess.run(cmd, check=True)
         bundle_src = os.path.join(out_model_dir, "homr_dombra_bundle.zip")
         bundle_dst = os.path.join(out_model_dir, f"homr_dombra_{args.version}_bundle.zip")
@@ -108,8 +124,11 @@ def main() -> None:
             os.replace(bundle_src, bundle_dst)
         return
 
-    print(f"\n=== [2/4] Provisioning Colab T4 session '{args.session}' ===", flush=True)
-    subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
+    if args.reuse_session:
+        print(f"\n=== [2/4] Reusing Colab session '{args.session}' ===", flush=True)
+    else:
+        print(f"\n=== [2/4] Provisioning Colab T4 session '{args.session}' ===", flush=True)
+        subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
 
     worker_local = os.path.join(TRAIN_DIR, "colab_finetune_worker.py")
     launcher_local = os.path.join(TRAIN_DIR, "_colab_launch_tmp.py")
@@ -124,11 +143,21 @@ def main() -> None:
             "    rc = p.wait()\n"
             "    if rc != 0:\n"
             "        raise SystemExit(rc)\n"
-            "os.makedirs('/content/dombra_pack', exist_ok=True)\n"
-            "with zipfile.ZipFile('/content/dombra_train_pack.zip') as zf:\n"
-            "    zf.extractall('/content/dombra_pack')\n"
+            + (
+                "for stale in ('/content/homr_dombra_bundle.zip', '/content/TRAIN_EXIT_CODE.txt', '/content/train.log'):\n"
+                "    if os.path.exists(stale): os.remove(stale)\n"
+                if args.finalize_existing else
+                "shutil.rmtree('/content/dombra_pack', ignore_errors=True)\n"
+                "shutil.rmtree('/content/homr_dombra_out', ignore_errors=True)\n"
+                "for stale in ('/content/homr_dombra_bundle.zip', '/content/TRAIN_EXIT_CODE.txt', '/content/train.log'):\n"
+                "    if os.path.exists(stale): os.remove(stale)\n"
+                "os.makedirs('/content/dombra_pack', exist_ok=True)\n"
+                "with zipfile.ZipFile('/content/dombra_train_pack.zip') as zf:\n"
+                "    zf.extractall('/content/dombra_pack')\n"
+            )
+            + 
             "if not os.path.isdir('/content/homr'):\n"
-            "    run_stream(['git', 'clone', '--depth', '1', 'https://github.com/liebharc/homr.git', '/content/homr'])\n"
+            f"    run_stream(['git', 'clone', '--depth', '1', '--branch', '{HOMR_GIT_TAG}', '{HOMR_GIT_URL}', '/content/homr'])\n"
             "uv = shutil.which('uv') or '/usr/local/bin/uv'\n"
             "if not os.path.isfile(uv):\n"
             "    run_stream([sys.executable, '-m', 'pip', 'install', '-q', 'uv'])\n"
@@ -139,7 +168,7 @@ def main() -> None:
             "    print('[setup] Creating Python 3.12 training venv on Colab...', flush=True)\n"
             "    run_stream([uv, 'venv', '--python', '3.12', venv])\n"
             "    pkgs_core = [\n"
-            "        'torch', 'torchvision', 'timm', 'transformers>=4.53.2,<5', 'accelerate', 'safetensors',\n"
+            "        'torch==2.15.0', 'torchvision', 'timm', 'transformers>=4.53.2,<5', 'accelerate', 'safetensors',\n"
             "        'pytorch-lightning>=2.6.1,<3', 'x-transformers>=2.16.1,<2.31.19', 'segmentation-models-pytorch>=0.5.0,<0.7',\n"
             "        'albumentations>=2.0.8,<3', 'augraphy>=8.2.6,<9', 'opencv-python-headless',\n"
             "        'pillow', 'numpy', 'scipy', 'shapely', 'pypdfium2', 'rapidocr', 'pydantic',\n"
@@ -160,7 +189,9 @@ def main() -> None:
             f"    '--replay-grandstaff', '{args.replay_grandstaff}',\n"
             f"    '--ns-oversample', '{args.ns_oversample}',\n"
             f"    '--ss-end-prob', '{args.ss_end_prob}',\n"
-            "]\n"
+            f"    '--wise-ft-alphas', '{args.wise_ft_alphas}',\n"
+            + ("    '--finalize-from-checkpoints',\n" if args.finalize_existing else "")
+            + "]\n"
             "import shlex\n"
             "shell_cmd = ' '.join(shlex.quote(c) for c in cmd)\n"
             "runner = '/content/run_detached_train.sh'\n"
@@ -181,8 +212,11 @@ def main() -> None:
 
     try:
         print("\n=== [3/4] Uploading dataset & launching WebSocket-proof detached training on Colab T4 ===", flush=True)
-        subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
+        if not args.finalize_existing:
+            subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
+        for helper in ("dataset_split.py", "wise_ft.py"):
+            subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, helper), f"/content/{helper}"], check=True)
         subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "900", "-f", launcher_local], check=True)
 
         print("[monitor] Detached training running on T4 — polling via 60s kernel heartbeat (keeps Colab alive + immune to WebSocket drops)...", flush=True)

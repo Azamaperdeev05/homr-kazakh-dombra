@@ -28,6 +28,8 @@ import zipfile
 
 os.environ["MPLBACKEND"] = "Agg"
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import cv2
 import numpy as np
 import torch
@@ -388,7 +390,9 @@ def prepare_token_index(
             texture_paths.append(tp)
 
     real_entries = []
+    real_groups: list[str] = []
     ns_entries = []
+    ns_groups: list[str] = []
     synth_entries = []
     skipped = 0
 
@@ -423,23 +427,35 @@ def prepare_token_index(
         src_kind = item.get("source", "synthetic")
         if src_kind == "real_gold":
             real_entries.append(entry)
+            real_groups.append(item.get("pieceId", item["sampleId"]))
         elif src_kind == "noisy_student_real":
             ns_entries.append(entry)
+            ns_groups.append(item.get("pieceId", item["sampleId"]))
         else:
             synth_entries.append(entry)
 
+    from dataset_split import group_split, locked_test_piece_ids, load_split_config
+
+    # Locked test pieces must never reach this point; fail loudly if an old pack still contains them.
+    test_ids = set(manifest.get("evalSplit", {}).get("lockedTestPieces", []))
+    try:
+        test_ids |= locked_test_piece_ids(load_split_config())
+    except FileNotFoundError:
+        pass
+    leaked = sorted({g for g in real_groups + ns_groups if g in test_ids})
+    if leaked:
+        raise RuntimeError(f"Training pack contains locked test pieces {leaked}; rebuild it with generate_synthetic_dombra.py")
+
     rng = random.Random(seed)
-    rng.shuffle(real_entries)
-    rng.shuffle(ns_entries)
     rng.shuffle(synth_entries)
 
-    n_real_val = max(2, int(round(len(real_entries) * 0.25))) if len(real_entries) >= 4 else 0
-    real_val = real_entries[:n_real_val]
-    real_train = real_entries[n_real_val:]
-
-    n_ns_val = min(40, max(4, int(round(len(ns_entries) * 0.10)))) if len(ns_entries) >= 12 else 0
-    ns_val = ns_entries[:n_ns_val]
-    ns_train = ns_entries[n_ns_val:]
+    # Validation holds out whole pieces (books/pages for mined staves) when there are enough of them.
+    real_train, real_val, real_mode = group_split(real_entries, real_groups, val_ratio=0.25, seed=seed)
+    ns_ratio = min(0.10, 40 / max(1, len(ns_entries)))
+    ns_train, ns_val, ns_mode = (
+        group_split(ns_entries, ns_groups, val_ratio=ns_ratio, seed=seed + 1) if len(ns_entries) >= 12 else (ns_entries, [], "none")
+    )
+    print(f"[split] real_gold val split: {real_mode}; noisy_student val split: {ns_mode}", flush=True)
 
     n_synth_val = max(4, min(250, int(round(len(synth_entries) * val_ratio)))) if len(synth_entries) >= 10 else 0
     synth_val = synth_entries[:n_synth_val]
@@ -591,6 +607,15 @@ def main() -> None:
     parser.add_argument("--mps-bf16", action="store_true", help="Enable bfloat16 mixed precision on Apple Silicon MPS")
     parser.add_argument("--freeze-backbone", action="store_true")
     parser.add_argument("--skip-onnx", action="store_true")
+    parser.add_argument(
+        "--wise-ft-alphas", default="0.5,0.7,0.85,1.0",
+        help="WiSE-FT: comma-separated alphas to interpolate with pretrained 617, picked on real val ('' disables)",
+    )
+    parser.add_argument("--wise-ft-tolerance", type=float, default=0.0002, help="Prefer smaller alpha within this accuracy tolerance")
+    parser.add_argument(
+        "--finalize-from-checkpoints", action="store_true",
+        help="Skip training: load the best saved Trainer checkpoint from --out-dir and run soup, WiSE-FT and export",
+    )
     args = parser.parse_args()
 
     os.chdir(args.homr_root)
@@ -711,29 +736,78 @@ def main() -> None:
         distribute=distribute,
     )
 
+    def _drop_cached_eval_loader() -> None:
+        # transformers caches the eval DataLoader under "eval" when dataloader_persistent_workers=True,
+        # so swapping trainer.eval_dataset alone silently re-evaluates the previous dataset (v3-v5 bug:
+        # "real val" metrics were copies of the mixed val metrics).
+        # Shut the cached loader's persistent workers down first: dropping the reference alone leaves
+        # forked workers alive, and repeated evaluations (soup, WiSE-FT) then exhaust host RAM.
+        cache = getattr(trainer, "_eval_dataloaders", None)
+        if isinstance(cache, dict):
+            for dl in list(cache.values()):
+                it = getattr(dl, "_iterator", None)
+                if it is not None and hasattr(it, "_shutdown_workers"):
+                    try:
+                        it._shutdown_workers()
+                    except Exception:
+                        pass
+            cache.clear()
+        import gc
+
+        gc.collect()
+
     def _eval_on(ds):
-        """Swap trainer.eval_dataset safely because HomrTrainer ignores evaluate(eval_dataset=...)."""
+        """Evaluate on `ds`; HomrTrainer ignores evaluate(eval_dataset=...), so swap the dataset."""
         if ds is None or len(ds) == 0:
             return None
         prev = trainer.eval_dataset
+        _drop_cached_eval_loader()
         trainer.eval_dataset = ds
         try:
-            return trainer.evaluate()
+            metrics = trainer.evaluate()
         finally:
             trainer.eval_dataset = prev
+            _drop_cached_eval_loader()
+        rate, runtime = metrics.get("eval_samples_per_second"), metrics.get("eval_runtime")
+        if rate and runtime:
+            seen = int(round(rate * runtime))
+            if abs(seen - len(ds)) > max(2, 0.02 * len(ds)):
+                raise RuntimeError(f"Evaluation saw ~{seen} samples but the dataset has {len(ds)}; eval DataLoader is stale")
+        metrics["eval_num_samples"] = len(ds)
+        return metrics
 
-    print("\n=== STEP 1: BASELINE EVALUATION (pretrained pytorch_model_617 BEFORE fine-tuning) ===", flush=True)
-    base_metrics = _eval_on(val_ds)
-    print("Baseline val metrics:", json.dumps(base_metrics, indent=2), flush=True)
-    base_real = _eval_on(real_val_ds)
-    if base_real:
-        print("Baseline REAL Kazakh val metrics:", json.dumps(base_real, indent=2), flush=True)
+    base_metrics = base_real = None
+    train_result = None
+    if args.finalize_from_checkpoints:
+        from safetensors.torch import load_file as load_safetensors
 
-    print(
-        f"\n=== STEP 2: FINE-TUNING v4 ({len(train_ds)} train, {len(val_ds)} val, real_val={len(real_val_ds) if real_val_ds else 0}, {args.epochs} epochs) ===",
-        flush=True,
-    )
-    train_result = trainer.train()
+        ckpts = sorted(
+            glob.glob(os.path.join(run_dir, "checkpoint-*")),
+            key=lambda p: int(p.rsplit("-", 1)[-1]) if p.rsplit("-", 1)[-1].isdigit() else -1,
+        )
+        if not ckpts:
+            raise RuntimeError(f"--finalize-from-checkpoints: no checkpoints in {run_dir}")
+        best = ckpts[-1]
+        state_p = os.path.join(ckpts[-1], "trainer_state.json")
+        if os.path.isfile(state_p):
+            best = json.load(open(state_p, "r", encoding="utf-8")).get("best_model_checkpoint") or best
+            if not os.path.isdir(best):
+                best = os.path.join(run_dir, os.path.basename(best))
+        model.load_state_dict(load_safetensors(os.path.join(best, "model.safetensors"), device="cpu"), strict=True)
+        print(f"[finalize] Loaded best checkpoint {best}; skipping baseline evaluation and training", flush=True)
+    else:
+        print("\n=== STEP 1: BASELINE EVALUATION (pretrained pytorch_model_617 BEFORE fine-tuning) ===", flush=True)
+        base_metrics = _eval_on(val_ds)
+        print("Baseline val metrics:", json.dumps(base_metrics, indent=2), flush=True)
+        base_real = _eval_on(real_val_ds)
+        if base_real:
+            print("Baseline REAL Kazakh val metrics:", json.dumps(base_real, indent=2), flush=True)
+
+        print(
+            f"\n=== STEP 2: FINE-TUNING ({len(train_ds)} train, {len(val_ds)} val, real_val={len(real_val_ds) if real_val_ds else 0}, {args.epochs} epochs) ===",
+            flush=True,
+        )
+        train_result = trainer.train()
 
     print("\n=== STEP 3: POST-FINETUNE EVALUATION (Best Single Checkpoint) ===", flush=True)
     post_metrics = _eval_on(val_ds)
@@ -774,6 +848,35 @@ def main() -> None:
     final_val = soup_metrics if chosen_variant == "model_soup_top3" else post_metrics
     final_real = soup_real if chosen_variant == "model_soup_top3" else post_real
 
+    # WiSE-FT: interpolate the chosen weights with pretrained 617 and pick alpha on the selection set
+    # (real val when it is big enough, otherwise the mixed val). Never uses the locked test split.
+    from wise_ft import choose_alpha, interpolate_state_dicts, parse_alphas
+
+    wise = None
+    alphas = parse_alphas(args.wise_ft_alphas)
+    if alphas:
+        sel_ds = real_val_ds if (real_val_ds is not None and len(real_val_ds) >= 8) else val_ds
+        sel_name = "realVal" if sel_ds is real_val_ds else "val"
+        finetuned_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        pretrained_state = {k: v.detach().cpu() for k, v in load_model(config).state_dict().items()}
+        scores: dict[float, float] = {}
+        metrics_by_alpha: dict[str, dict] = {}
+        for a in alphas:
+            model.load_state_dict(interpolate_state_dicts(pretrained_state, finetuned_state, a), strict=True)
+            m = _eval_on(sel_ds)
+            scores[a] = float(m["eval_accuracy"])
+            metrics_by_alpha[str(a)] = m
+            print(f"[wise-ft] alpha={a:.2f} {sel_name} eval_accuracy={scores[a]:.5f}", flush=True)
+        best_a = choose_alpha(scores, higher_is_better=True, tolerance=args.wise_ft_tolerance)
+        model.load_state_dict(interpolate_state_dicts(pretrained_state, finetuned_state, best_a), strict=True)
+        print(f"[wise-ft] SELECTED alpha={best_a:.2f} on {sel_name}", flush=True)
+        wise = {"selectionSet": sel_name, "alphas": alphas, "scores": scores, "chosenAlpha": best_a, "metrics": metrics_by_alpha}
+        if best_a < 1.0:
+            chosen_variant = f"{chosen_variant}+wise_ft_{best_a:.2f}"
+            final_val = _eval_on(val_ds)
+            final_real = _eval_on(real_val_ds)
+        del pretrained_state, finetuned_state
+
     ft_pth = os.path.join(args.out_dir, "homr_dombra_finetuned.pth")
     torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, ft_pth)
     print(f"[save] Saved final ({chosen_variant}) PyTorch checkpoint -> {ft_pth}", flush=True)
@@ -787,8 +890,21 @@ def main() -> None:
         except Exception as e:
             print(f"[onnx] WARNING: ONNX export error: {e}", flush=True)
 
+    homr_commit = None
+    try:
+        import subprocess
+
+        homr_commit = subprocess.run(
+            ["git", "-C", args.homr_root, "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+        ).stdout.strip() or None
+    except Exception:
+        pass
+
     summary = {
         "version": "v4_noisy_student_turbo" if n_ns > 0 else "v3_turbo",
+        "homrCommit": homr_commit,
+        "wiseFt": wise,
+        "realValFixed": True,
         "device": dev_label,
         "chosenVariant": chosen_variant,
         "soupCheckpoints": soup_ckpts,
