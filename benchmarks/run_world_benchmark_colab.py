@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 from PIL import Image
@@ -33,6 +34,55 @@ BENCH_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(REPO_ROOT, "omr_training"))
 from homr_pin import HOMR_CUDA_SPEC, HOMR_GIT_TAG, HOMR_GIT_URL  # noqa: E402
 SCRATCH_ROOT = os.environ.get("OMR_BENCH_SCRATCH", os.path.join(BENCH_DIR, "real_pages"))
+
+
+def colab_upload_robust(session: str, local: str, remote: str, chunk_mb: int = 20, retries: int = 4) -> None:
+    """
+    Upload a file to a Colab VM in chunks with retries, then join it there. A single large upload
+    over a slow or unstable connection fails with "408 Request Timeout".
+    """
+    size = os.path.getsize(local)
+    chunk = chunk_mb * 1024 * 1024
+    if size <= chunk:
+        parts = [(local, remote)]
+    else:
+        parts = []
+        with open(local, "rb") as src:
+            idx = 0
+            while True:
+                data = src.read(chunk)
+                if not data:
+                    break
+                part_local = f"{local}.part{idx:03d}"
+                with open(part_local, "wb") as dst:
+                    dst.write(data)
+                parts.append((part_local, f"{remote}.part{idx:03d}"))
+                idx += 1
+    for part_local, part_remote in parts:
+        for attempt in range(1, retries + 1):
+            res = subprocess.run(["colab", "upload", "-s", session, part_local, part_remote], check=False)
+            if res.returncode == 0:
+                break
+            print(f"[upload] {os.path.basename(part_local)} failed (attempt {attempt}/{retries}), retrying...", flush=True)
+            time.sleep(10 * attempt)
+        else:
+            raise RuntimeError(f"Upload of {part_local} failed after {retries} attempts")
+    if len(parts) > 1:
+        join_py = f"{local}.join.py"
+        with open(join_py, "w", encoding="utf-8") as f:
+            f.write(
+                "import glob, os\n"
+                f"parts = sorted(glob.glob({remote!r} + '.part*'))\n"
+                f"with open({remote!r}, 'wb') as out:\n"
+                "    for p in parts:\n"
+                "        out.write(open(p, 'rb').read())\n"
+                "        os.remove(p)\n"
+                f"print('JOINED', len(parts), os.path.getsize({remote!r}), flush=True)\n"
+            )
+        subprocess.run(["colab", "exec", "-s", session, "--timeout", "300", "-f", join_py], check=True)
+        for part_local, _ in parts:
+            os.remove(part_local)
+        os.remove(join_py)
 
 
 def build_pdf_twin_stress_test(out_dir: str, per_profile: int = 5, seed: int = 9999) -> None:
@@ -111,6 +161,7 @@ def main() -> None:
     parser.add_argument("--v4-inference", action="store_true", help="Enable v4 inference upgrades (constrained decoding on all; auto-restore + dombra-mode on Kazakh suites)")
     parser.add_argument("--beam-size", type=int, default=1, help="Beam width for Beat-Aware Beam Search (e.g. 4 for v5)")
     parser.add_argument("--stock-ablation", action="store_true", help="Also run stock weights with the same inference flags")
+    parser.add_argument("--exec-timeout", type=int, default=3600, help="Seconds for the remote benchmark run")
     parser.add_argument("--session", default="homr-bench")
     parser.add_argument("--keep-colab", action="store_true")
     args = parser.parse_args()
@@ -171,8 +222,8 @@ def main() -> None:
         print(f"[colab] Provisioning T4 GPU session '{args.session}'...", flush=True)
         subprocess.run(["colab", "new", "-s", args.session, "--gpu", "T4"], check=True)
         try:
-            subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/bench_pack.zip"], check=True)
-            subprocess.run(["colab", "upload", "-s", args.session, weights_zip, "/content/weights_v2.zip"], check=True)
+            colab_upload_robust(args.session, pack_zip, "/content/bench_pack.zip")
+            colab_upload_robust(args.session, weights_zip, "/content/weights_v2.zip")
             subprocess.run(
                 [
                     "colab", "upload", "-s", args.session,
@@ -231,8 +282,59 @@ def main() -> None:
                     "run_stream(cmd)\n"
                 )
 
-            print("[colab] Running world + Kazakh Dombra benchmarks on T4 GPU...", flush=True)
-            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "1800", "-f", setup_run], check=True)
+            # Run the whole job (setup + benchmark) detached on the VM and poll it with short heartbeats:
+            # one long `colab exec` dies with "Connection was lost" on free-tier sessions.
+            subprocess.run(["colab", "upload", "-s", args.session, setup_run, "/content/bench_job.py"], check=True)
+            launch = os.path.join(tmp, "launch_bench.py")
+            with open(launch, "w", encoding="utf-8") as f:
+                f.write(
+                    "import os, subprocess\n"
+                    "for stale in ('/content/BENCH_EXIT_CODE.txt', '/content/bench.log'):\n"
+                    "    if os.path.exists(stale): os.remove(stale)\n"
+                    "with open('/content/run_bench.sh', 'w') as rf:\n"
+                    "    rf.write('#!/usr/bin/env bash\\npython3 -u /content/bench_job.py > /content/bench.log 2>&1\\necho $? > /content/BENCH_EXIT_CODE.txt\\n')\n"
+                    "os.chmod('/content/run_bench.sh', 0o755)\n"
+                    "subprocess.Popen(['nohup', '/content/run_bench.sh'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, "
+                    "stderr=subprocess.DEVNULL, start_new_session=True)\n"
+                    "print('DETACHED_BENCH_LAUNCHED', flush=True)\n"
+                )
+            hb = os.path.join(tmp, "hb_bench.py")
+            with open(hb, "w", encoding="utf-8") as f:
+                f.write(
+                    "import os\n"
+                    "done = os.path.isfile('/content/BENCH_EXIT_CODE.txt')\n"
+                    "rc = open('/content/BENCH_EXIT_CODE.txt').read().strip() if done else ''\n"
+                    "lines = [l.strip() for l in open('/content/bench.log', errors='replace').read().splitlines() if l.strip()] "
+                    "if os.path.isfile('/content/bench.log') else []\n"
+                    "marks = [l for l in lines if l.startswith('[') and ('] Stock' in l or '] homr' in l or 'WORLD BENCHMARK' in l)]\n"
+                    "print(f'HB_STATUS done={int(done)} rc={rc} | ' + (marks[-1][:160] if marks else (lines[-1][:160] if lines else '')), flush=True)\n"
+                )
+            print("[colab] Running world + Kazakh Dombra benchmarks detached on T4 GPU...", flush=True)
+            subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "120", "-f", launch], check=True)
+            t_start = time.time()
+            failures = 0
+            while True:
+                time.sleep(60)
+                if time.time() - t_start > args.exec_timeout:
+                    raise TimeoutError(f"Benchmark exceeded {args.exec_timeout}s")
+                res = subprocess.run(["colab", "exec", "-s", args.session, "--timeout", "60", "-f", hb], capture_output=True, text=True, check=False)
+                status = next((ln for ln in res.stdout.splitlines() if "HB_STATUS" in ln), "")
+                if res.returncode != 0 or not status:
+                    failures += 1
+                    print(f"[hb] heartbeat warning ({failures}/5)", flush=True)
+                    if failures >= 5:
+                        raise RuntimeError("Colab session lost after 5 consecutive heartbeat failures")
+                    continue
+                failures = 0
+                elapsed = int(time.time() - t_start)
+                print(f"[{elapsed // 60:02d}m] {status}", flush=True)
+                if "done=1 " in status:
+                    log_local = os.path.join(results_dir, f"bench_{model_key}.log")
+                    subprocess.run(["colab", "download", "-s", args.session, "/content/bench.log", log_local], check=False)
+                    rc = status.split("rc=", 1)[1].split()[0]
+                    if rc != "0":
+                        raise RuntimeError(f"Benchmark job exited with code {rc}; log: {log_local}")
+                    break
 
             out_json = os.path.join(results_dir, "world_benchmark_results.json")
             need_merge = (args.only_world or args.skip_stock) and os.path.isfile(out_json)

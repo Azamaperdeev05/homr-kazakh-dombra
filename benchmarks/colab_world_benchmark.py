@@ -267,9 +267,12 @@ def main() -> None:
 
     stock_weights_dir = None
     if args.stock_ablation:
-        import homr.transformer.configs as homr_cfg
-
-        stock_weights_dir = os.path.dirname(homr_cfg.__file__)
+        # Resolve the *installed* homr package (where `homr --init` put the ONNX weights), not the cloned
+        # source tree that is first on sys.path because of --homr-root.
+        stock_weights_dir = subprocess.check_output(
+            [sys.executable, "-I", "-c", "import homr.transformer.configs as c, os; print(os.path.dirname(c.__file__))"],
+            text=True, cwd="/",
+        ).strip()
         print(f"[ablation] Stock weights + flags from {stock_weights_dir}", flush=True)
 
     # ------------------------------------------------------------------

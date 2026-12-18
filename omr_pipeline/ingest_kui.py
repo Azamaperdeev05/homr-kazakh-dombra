@@ -536,6 +536,11 @@ def main() -> None:
     parser.add_argument("--custom-weights", default=None, help="Directory with custom fine-tuned homr ONNX weights (e.g. models/homr_dombra_v4)")
     parser.add_argument("--v4", action="store_true", help="Enable full v4 pipeline: auto-restore + constrained decoding + dombra-mode + П/V bowing injection")
     parser.add_argument("--v5", action="store_true", help="Enable full v5 pipeline: v4 + Beat-Aware Beam Search (K=4)")
+    parser.add_argument(
+        "--v7", action="store_true",
+        help="Recommended (best measured on the locked test split): auto-restore + constrained decoding + "
+             "dombra-mode + П/V bowing, no beam search; use with --custom-weights models/homr_dombra_v7",
+    )
     parser.add_argument("--beam-size", type=int, default=1, help="Beam width for Beat-Aware Beam Search (e.g. 4)")
     parser.add_argument("--auto-restore", action="store_true", help="Enable Stage-0 adaptive broken-staff-line restorer")
     parser.add_argument("--constrained-decoding", action="store_true", help="Enable Stage-3 grammar-constrained decoding")
@@ -552,18 +557,18 @@ def main() -> None:
     args = parser.parse_args()
 
     extra_custom_flags: list[str] = []
-    if args.v5 or args.v4 or args.auto_restore:
+    if args.v7 or args.v5 or args.v4 or args.auto_restore:
         extra_custom_flags.append("--auto-restore")
-    if args.v5 or args.v4 or args.constrained_decoding:
+    if args.v7 or args.v5 or args.v4 or args.constrained_decoding:
         extra_custom_flags.append("--constrained-decoding")
-    if args.v5 or args.v4 or args.dombra_mode:
+    if args.v7 or args.v5 or args.v4 or args.dombra_mode:
         extra_custom_flags.append("--dombra-mode")
     beam_k = max(4 if args.v5 else 1, args.beam_size)
     if beam_k > 1:
         extra_custom_flags.extend(["--beam-size", str(beam_k)])
     if args.tta:
         extra_custom_flags.append("--tta")
-    use_bowing = bool(args.v5 or args.v4 or args.detect_bowing)
+    use_bowing = bool(args.v7 or args.v5 or args.v4 or args.detect_bowing)
 
     pdf_path = os.path.abspath(args.pdf)
     if not os.path.isfile(pdf_path):

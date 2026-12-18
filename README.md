@@ -1,16 +1,14 @@
 <div align="center">
 
-# HOMR Kazakh Dombra (`v5.0.0`)
+# HOMR Kazakh Dombra (`v7.0.0`)
 
 **Modular 5-Stage Optical Music Recognition for Kazakh Dombra & Archival Sheet Music**
-*Adaptive 5-Line Scan Restorer | Round-2 Noisy-Student | Cross-Generation Model Soup | Beat-Aware Decoding | Kazakh `П`/`V` Bowing | Active Learning*
+*Leak-free locked test split | Two-teacher noisy-student mining | Real-data fine-tuning with WiSE-FT | Adaptive scan restorer | Kazakh `П`/`V` bowing | Dombra tablature*
 
-[![Release](https://img.shields.io/badge/Release-v5.0.0-064E3B?style=flat-square)](https://github.com/Azamaperdeev05/homr-kazakh-dombra/releases/tag/v5.0.0)
+[![Release](https://img.shields.io/badge/Release-v7.0.0-064E3B?style=flat-square)](https://github.com/Azamaperdeev05/homr-kazakh-dombra/releases/tag/v7.0.0)
 [![Weights License](https://img.shields.io/badge/Weights-CC%20BY--SA%204.0-3B82F6?style=flat-square)](LICENSE_WEIGHTS.md)
-[![Qosalqa Gold](https://img.shields.io/badge/Qosalqa%20Gold%20OMR--NED-7.87%25%20(2.18x%20lower)-064E3B?style=flat-square)](benchmarks/BENCHMARK_REPORT.md)
-[![Stress-30](https://img.shields.io/badge/PDF--Twin%20Stress--30-2.71%25%20(4.36x%20lower)-064E3B?style=flat-square)](benchmarks/BENCHMARK_REPORT.md)
-[![ISMIR 2025 SMB-10](https://img.shields.io/badge/ISMIR%202025%20SMB--10-13.03%25%20(beats%20stock)-064E3B?style=flat-square)](benchmarks/BENCHMARK_REPORT.md)
-[![Polish-Scores](https://img.shields.io/badge/Polish--Scores%20OMR--NED-18.59%25%20(beats%20stock)-064E3B?style=flat-square)](benchmarks/BENCHMARK_REPORT.md)
+[![Locked test](https://img.shields.io/badge/Locked%20test%20(31%20unseen%20staves)-3.17%25%20OMR--NED%20vs%203.91%25%20stock-064E3B?style=flat-square)](#evaluation-status-read-first)
+[![Tests](https://github.com/Azamaperdeev05/homr-kazakh-dombra/actions/workflows/tests.yml/badge.svg)](.github/workflows/tests.yml)
 
 <br/>
 
@@ -107,7 +105,20 @@ not recommended. Caveats: 31 staves from 2 kuis is still a small test, and the A
 corrected v4 output while v7's pseudo-labels come from v5 + stock, so part of the Aman Bol gain may be
 shared notation habits; the Qosalqa gain (gold from stock homr) does not have that bias.
 Lesson: synthetic-heavy, higher-LR fine-tuning hurt held-out accuracy; small, clean, real data with a
-low learning rate helped. v7 weights are not yet in GitHub Releases (`models/homr_dombra_v7/` locally).
+low learning rate helped.
+
+**No forgetting on classical music** (international suites, same run, homr 1.0.0, `--constrained-decoding`
+for both; [`benchmarks/results/world_benchmark_results.json`](benchmarks/results/world_benchmark_results.json)):
+
+| Suite (musicdiff OMR-NED) | Stock homr | v7 | v7 - stock, 95% CI | v7 better / worse pages |
+|---|---:|---:|---|---|
+| PRAIG/SMB-20 | `17.99%` | `17.39%` | `-0.60` [`-2.13`, `+0.65`] | 14 / 5 |
+| Polish-Scores-20 | `19.46%` | `18.21%` | `-1.25` [`-3.50`, `+0.30`] | 12 / 7 |
+
+Not significant either way, i.e. no measurable regression. (`--constrained-decoding` alone changes nothing
+for stock homr on these suites: stock and stock + flags are identical.) v7 weights:
+[GitHub Release `v7.0.0`](https://github.com/Azamaperdeev05/homr-kazakh-dombra/releases/tag/v7.0.0),
+`python3 omr_training/download_weights.py`.
 
 Still open: full human transcriptions for Aday and Sarzhaylau, 5–7 more locked test kuis from other books, and re-benchmarking every model on the locked split.
 
@@ -280,34 +291,37 @@ Full per-sample logs, methodology, and raw machine-readable JSON live in [`bench
 
 ## Quickstart
 
-### 1. Download `homr_dombra_v5` ONNX FP16 Weights (`v5.0.0`)
+### 1. Download `homr_dombra_v7` ONNX FP16 Weights (`v7.0.0`)
 
 ```bash
 python3 omr_training/download_weights.py
 ```
 
-### 2. Transcribe Any Sheet Music PDF with Full `v5` Pipeline
+### 2. Transcribe Any Sheet Music PDF with the Recommended `v7` Pipeline
+
+`--v7` = auto-restore + constrained decoding + dombra-mode + П/V bowing, **no beam search** (beam 4 did
+not help on the locked test). Add `--tab auto` for dombra tablature.
 
 Local CPU (`uvx` + `homr[cpu]==1.0.0`, pinned in `omr_training/homr_pin.py` — macOS Apple Silicon & Linux):
 
 ```bash
 python3 omr_pipeline/ingest_kui.py "/path/to/kui.pdf" \
-    --custom-weights models/homr_dombra_v5 --v5
+    --custom-weights models/homr_dombra_v7 --v7
 ```
 
 Google Colab Tesla T4 GPU (automatically terminates GPU session after completion — Zero Idle Burn):
 
 ```bash
 python3 omr_pipeline/ingest_kui.py "/path/to/kui.pdf" \
-    --backend colab --custom-weights models/homr_dombra_v5 --v5
+    --backend colab --custom-weights models/homr_dombra_v7 --v7
 ```
 
-Direct `homr` CLI drop-in on PNG pages (with optional Beat-Aware Beam Search `--beam-size 4` and Active Learning `--uncertainty-json`):
+Direct `homr` CLI drop-in on PNG pages (with Active Learning `--uncertainty-json`):
 
 ```bash
 uvx --python 3.12 --from 'homr[cpu]==1.0.0' python omr_training/run_homr_custom.py \
-    --weights-dir models/homr_dombra_v5 --auto-restore --constrained-decoding --dombra-mode \
-    --beam-size 4 --uncertainty-json uncertainty.json \
+    --weights-dir models/homr_dombra_v7 --auto-restore --constrained-decoding --dombra-mode \
+    --uncertainty-json uncertainty.json \
     page-1.png page-2.png
 ```
 
@@ -335,48 +349,45 @@ python3 omr_pipeline/dombra_bowing.py sys_01.png sys_01.musicxml sys_01_bowing.m
 ./start_omr_review.sh
 ```
 
-### 4. Reproduce Round-2 Mining, T4 Training, Model Soup & Benchmarks
+### 4. Reproduce the v7 Recipe: Two-Teacher Mining, Real-Data Training & Benchmarks
 
 ```bash
-# Stage 1: Mine leak-free real Kazakh staves on Colab T4; --second-weights-dir keeps only staves
-# on which two independently trained teachers agree note-for-note (Gate 5)
+# Stage 1: Mine leak-free real Kazakh staves on Colab T4. A staff is kept only if two teachers agree
+# note-for-note (Gate 5); 'stock' = homr's own weights, the most independent second teacher.
 python3 omr_training/mine_noisy_student.py \
-    --max-books 95 --max-pages 130 --weights-dir models/homr_dombra_v4 \
-    --second-weights-dir models/homr_dombra_v3 \
+    --max-books 95 --max-pages 140 --weights-dir models/homr_dombra_v5 \
+    --second-weights-dir stock --max-disagreement 0.0 \
     --out-dir omr_training/noisy_student_real_r3
 
-# Stage 2: Train homr_dombra_v5_r2 on Colab T4 (WebSocket-proof detached 60s heartbeat)
+# Stage 2: Train v7 on Colab T4: real mined staves only (no synthetic), low LR, WiSE-FT.
+# Locked test pieces (benchmarks/eval_split.json) are excluded and leak-checked automatically.
 python3 omr_training/run_finetune_colab.py \
-    --version v5 --synthetic 2800 --seed 505 --dynamic \
-    --noisy-student-dir omr_training/noisy_student_real_r2 --ns-oversample 2 \
-    --replay-grandstaff 650 --epochs 5 --batch-size 12 --grad-accum 2 \
-    --lr 1.2e-5 --ss-end-prob 0.70
+    --version v7 --synthetic 0 --noisy-student-dir omr_training/noisy_student_real_r3 \
+    --ns-oversample 2 --replay-grandstaff 300 --epochs 3 --batch-size 12 --grad-accum 2 \
+    --lr 5e-6 --ss-end-prob 0.70 --recombine-ratio 0 --wise-ft-alphas 0.3,0.5,0.7,0.85,1.0
 
-# Cross-Generation Model Soup (0.65 * v4 + 0.35 * v5_r2)
-python3 omr_training/blend_model_soup.py \
-    --inputs models/homr_dombra_v4:0.65 models/homr_dombra_v5_r2_single:0.35 \
-    --out-dir models/homr_dombra_v5 \
-    --zip models/homr_dombra_v5/homr_dombra_v5_bundle.zip
+# If training finished on the VM but a later step failed: recover without retraining
+python3 omr_training/run_finetune_colab.py --version v7 --finalize-existing --keep-colab
 
 # Unit tests + leak-free split tests
 uvx --python 3.12 --from 'homr[cpu]==1.0.0' python -m unittest discover -s omr_pipeline/tests -p 'test_*.py' -v
 uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 python -m unittest omr_training/tests/test_eval_split.py omr_training/tests/test_data_engine.py omr_training/tests/test_model_phase.py -v
 
-# Full 5-suite World + Kazakh Benchmark on Colab T4
-python3 benchmarks/run_world_benchmark_colab.py \
-    --weights-dir models/homr_dombra_v5 --model-key homr_dombra_v5 --skip-stock --v4-inference \
-    --beam-size 4 --stock-ablation
-
-# Paired bootstrap 95% CIs between any two models in the results JSON
-python3 benchmarks/paired_bootstrap.py --a stock_homr --b homr_dombra_v5
-
-# Local CPU staff-level ablation on the locked test staves (no Colab)
+# Local CPU evaluation on the 31 locked test staves (no Colab), then paired bootstrap CIs
 F=--auto-restore,--constrained-decoding,--dombra-mode
 uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 --with musicdiff --with converter21 --with editdistance \
-    python benchmarks/eval_staves.py --variant stock=stock --variant stock_flags=stock:$F \
-    --variant v5_flags=models/homr_dombra_v5:$F --variant v5_flags_beam4=models/homr_dombra_v5:$F,--beam-size,4
-python3 benchmarks/paired_bootstrap.py --results benchmarks/results/staff_eval_locked.json --a stock --b stock_flags
+    python benchmarks/eval_staves.py --variant stock_flags=stock:$F --variant v7_flags=models/homr_dombra_v7:$F \
+    --out benchmarks/results/staff_eval_locked_v7.json
+python3 benchmarks/paired_bootstrap.py --results benchmarks/results/staff_eval_locked_v7.json --a stock_flags --b v7_flags
+
+# International suites (PRAIG/SMB, Polish-Scores) on Colab T4, with the stock + same-flags ablation
+python3 benchmarks/run_world_benchmark_colab.py \
+    --weights-dir models/homr_dombra_v7 --model-key homr_dombra_v7 --only-world --v4-inference --stock-ablation
+python3 benchmarks/paired_bootstrap.py --a stock_homr --b homr_dombra_v7
 ```
+
+The historical v5 recipe (2800 synthetic staves, lr `1.2e-5`, cross-generation soup) is still in the git
+history; on held-out data it was worse than stock homr with the same flags.
 
 Training applies WiSE-FT by default (`--wise-ft-alphas 0.5,0.7,0.85,1.0`): the fine-tuned weights are
 interpolated with pretrained `pytorch_model_617` and alpha is chosen on real validation staves, never
