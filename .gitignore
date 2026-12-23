@@ -40,3 +40,23 @@ models/*/val_cache/
 models/*/real_val_cache/
 benchmarks/results/bench_*.log
 omr_training/_colab_*
+
+# Personal settings
+.claude/
+
+# Scans of archive books and what was read from them: the archive is private
+omr_review_app/active_learning/
+omr_review_app/check/img/
+omr_review_app/check/train_gold/
+omr_review_app/check/queue.json
+omr_review_app/check/marks.json
+omr_training/real_symbols/
+benchmarks/synthetic_kuis/pred/
+benchmarks/synthetic_kuis/pdf/
+benchmarks/synthetic_kuis/print/
+
+# Earlier experiments (results are in docs/HISTORY.md)
+models/homr_*/
+
+# A copy of an upstream file, only for a local comparison
+benchmarks/synthetic_kuis/upstream_staff_detection.py

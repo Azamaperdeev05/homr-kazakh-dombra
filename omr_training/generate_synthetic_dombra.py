@@ -820,6 +820,300 @@ def generate_curriculum_system_xml(
     return root
 
 
+# Share of staves with each feature in the realistic mix. The 412 mined round-3 staves have grace notes on
+# 6.8%, tuplets on 13.1% and irregular eighth meters on 12%. Their labels under-report dynamics (the agreement
+# gate ignores them and only 2 `ff` survived), so dynamics are set higher on purpose and include `ff`.
+REALISTIC_GRACE = 0.05  # on top of the grace notes that real measures bring along
+REALISTIC_TUPLET = 0.15
+REALISTIC_IRREGULAR = 0.15
+REALISTIC_DYNAMICS = 0.25
+DYNAMIC_MARKS = (("p", 22), ("mf", 20), ("f", 20), ("ff", 14), ("mp", 12), ("pp", 8), ("fff", 4))
+
+
+def has_tuplet(root: ET.Element) -> bool:
+    return root.find(".//time-modification") is not None
+
+
+def add_dynamics(root: ET.Element, rng: random.Random, extra_prob: float = 0.15) -> int:
+    """Print a dynamic mark below the first bar (60%) or a random bar, and sometimes one more. Returns the count."""
+    measures = [m for m in root.iter("measure") if m.find("note") is not None and m.find(".//dynamics") is None]
+    if not measures:
+        return 0
+    chosen = [measures[0] if rng.random() < 0.6 else rng.choice(measures)]
+    rest = [m for m in measures if m is not chosen[0]]
+    if rest and rng.random() < extra_prob:
+        chosen.append(rng.choice(rest))
+    for m in chosen:
+        d = ET.Element("direction", {"placement": "below"})
+        marks, weights = zip(*DYNAMIC_MARKS)
+        ET.SubElement(ET.SubElement(ET.SubElement(d, "direction-type"), "dynamics"), rng.choices(marks, weights)[0])
+        m.insert(next(i for i, el in enumerate(m) if el.tag == "note"), d)
+    return len(chosen)
+
+
+def generate_realistic_system_xml(
+    rng: random.Random, pool: dict[tuple[int, int, int], list[ET.Element]]
+) -> ET.Element:
+    """
+    One synthetic system with the feature shares of real staves (REALISTIC_*). The curriculum of v8 put grace
+    notes on 66% and tuplets on 31% of its staves. Scan damage is chosen separately, by difficulty level.
+    """
+    want_tuplet = rng.random() < REALISTIC_TUPLET
+    irregular = rng.random() < REALISTIC_IRREGULAR
+    # generate_recombined_system_xml picks meters evenly, which would over-represent the irregular ones
+    regular = {k: v for k, v in pool.items() if not (k[2] == 8 and k[1] in IRREGULAR_EIGHTH_BEATS)}
+    root = None
+    for _attempt in range(60):
+        root = generate_irregular_system_xml(rng, pool) if irregular else None
+        if root is None and regular and rng.random() < 0.7:
+            root = generate_recombined_system_xml(rng, regular)
+        if root is None:
+            root = generate_synthetic_system_xml(rng)
+        if has_tuplet(root) == want_tuplet:
+            break
+    if root.find(".//grace") is None and rng.random() < REALISTIC_GRACE:
+        for _attempt in range(10):
+            if add_grace_notes(root, rng, prob=0.15):
+                break
+    if rng.random() < REALISTIC_DYNAMICS:
+        add_dynamics(root, rng)
+    return root
+
+
+# v14: shares of staves with what the models misread on 39 hard real staves (omr_review_app/check/second_look.py):
+# grace notes, rests in one of two voices, seconds, small dense triplets. Higher than in print on purpose, because
+# the labels of the mined real staves miss grace notes and synthetic staves are only half of the training data.
+HARD_GRACE_BEFORE = 0.08
+HARD_GRACE_AFTER = 0.14
+HARD_GRACE_CHAIN = 0.10
+HARD_RESTS = 0.22
+HARD_ALTERNATING = 0.08
+HARD_SECONDS = 0.10
+HARD_TUPLET = 0.22
+HARD_DENSE = 0.25
+
+
+def _onsets(measure: ET.Element) -> list[list[ET.Element]]:
+    """Notes of voice 1 grouped by onset (a note with its chord notes), grace notes left out."""
+    out: list[list[ET.Element]] = []
+    for n in measure.findall("note"):
+        if n.find("grace") is not None or (n.findtext("voice") or "1") != "1":
+            continue
+        if n.find("chord") is not None and out:
+            out[-1].append(n)
+        else:
+            out.append([n])
+    return out
+
+
+def _slur(note: ET.Element, kind: str, number: int) -> None:
+    notations = note.find("notations")
+    if notations is None:
+        notations = ET.SubElement(note, "notations")
+    ET.SubElement(notations, "slur", {"type": kind, "number": str(number)})
+
+
+def add_after_graces(root: ET.Element, rng: random.Random, chain: bool = False) -> int:
+    """
+    Small notes slurred to the note BEFORE them, as printed for the left-hand pulls of kuis: single ones, or a `chain`
+    after every beat of a bar. homr's labels tie a grace note to the note that follows, which is where it is inserted.
+    """
+    fifths, added = 0, 0
+    measures = list(root.iter("measure"))
+    chosen = [m for m in measures if m.find("note") is not None]
+    chosen = rng.sample(chosen, min(len(chosen), rng.choice([1, 2, 3]) if chain else rng.choice([1, 1, 2])))
+    for m in measures:
+        fifths = int(m.findtext("attributes/key/fifths") or fifths)
+        if m not in chosen:
+            continue
+        groups = [g for g in _onsets(m) if g[0].find("pitch") is not None and g[0].findtext("type") in ("quarter", "eighth", "half")
+                  and g[0].find("time-modification") is None]
+        if not groups:
+            continue
+        for g in groups if chain else rng.sample(groups, min(len(groups), rng.choice([1, 1, 2]))):
+            top = max(g, key=_pitch_rank)
+            rank = _pitch_rank(top) + rng.choice([0, 1, 1, 2, -1])
+            step, octave = _STEP_ORDER[rank % 7], rank // 7
+            grace = ET.Element("note")
+            ET.SubElement(grace, "grace", {"slash": "yes"})
+            pitch = ET.SubElement(grace, "pitch")
+            ET.SubElement(pitch, "step").text = step
+            alter = KEY_ALTERS.get(fifths, {}).get(step, 0)
+            printed = None
+            if rng.random() < 0.08 and alter == 0 and step in "EAB":
+                alter, printed = -1, "flat"
+            if alter:
+                ET.SubElement(pitch, "alter").text = str(alter)
+            ET.SubElement(pitch, "octave").text = str(octave)
+            ET.SubElement(grace, "voice").text = "1"
+            ET.SubElement(grace, "type").text = "eighth"
+            if printed:
+                ET.SubElement(grace, "accidental").text = printed
+            ET.SubElement(grace, "stem").text = "up"
+            if g[0].find("notations/slur") is None and rng.random() < 0.85:
+                _slur(g[0], "start", 5)
+                _slur(grace, "stop", 5)
+            m.insert(list(m).index(g[-1]) + 1, grace)
+            added += 1
+    return added
+
+
+def _rest_like(note: ET.Element) -> ET.Element:
+    r = ET.Element("note")
+    ET.SubElement(r, "rest")
+    for tag in ("duration", "voice", "type", "dot"):
+        if note.find(tag) is not None:
+            ET.SubElement(r, tag).text = note.findtext(tag)
+    return r
+
+
+def add_rests(root: ET.Element, rng: random.Random) -> int:
+    """Silence single beats: in one of two voices while the other goes on, or in the whole staff."""
+    done = 0
+    for m in root.iter("measure"):
+        if rng.random() < 0.45:
+            continue
+        voices = sorted({n.findtext("voice") or "1" for n in m.findall("note")})
+        voice = rng.choice(voices)
+        notes = m.findall("note")
+        spots = [i for i, n in enumerate(notes) if (n.findtext("voice") or "1") == voice and n.find("chord") is None
+                 and n.find("grace") is None and n.find("rest") is None and n.find("time-modification") is None
+                 and n.find("notations/slur") is None and n.find("notations/tied") is None and n.findtext("type") in ("quarter", "eighth", "16th")]
+        if len(spots) < 3:
+            continue
+        for i in sorted(rng.sample(spots, rng.choice([1, 1, 2])), reverse=True):
+            at = list(m).index(notes[i])
+            for extra in notes[i + 1:]:
+                if extra.find("chord") is None:
+                    break
+                m.remove(extra)
+            m.remove(notes[i])
+            m.insert(at, _rest_like(notes[i]))
+            done += 1
+    for note in root.iter("note"):  # a beam may not run over a new rest
+        for b in note.findall("beam") if done else []:
+            note.remove(b)
+    return done
+
+
+def make_alternating(root: ET.Element, rng: random.Random) -> int:
+    """Upper and lower string in turn, each resting while the other plays (one or two bars in x/4)."""
+    fifths, meter, done = 0, None, 0
+    for m in root.iter("measure"):
+        fifths = int(m.findtext("attributes/key/fifths") or fifths)
+        if m.findtext("attributes/time/beats"):
+            meter = (int(m.findtext("attributes/time/beats")), int(m.findtext("attributes/time/beat-type")))
+        if not meter or meter[1] != 4 or done >= 2 or rng.random() < 0.4:
+            continue
+        for el in [e for e in m if e.tag in ("note", "backup", "forward")]:
+            m.remove(el)
+        at = next((i for i, e in enumerate(m) if e.tag == "barline" and e.get("location") == "right"), len(m))
+        top, low, new = rng.randint(34, 40), rng.choice([29, 32]), []
+        for voice in (1, 2):
+            for i in range(meter[0] * 2):
+                if i % 2 == voice - 1:
+                    rank = top + rng.choice([-1, 0, 0, 1]) if voice == 1 else low
+                    new.append(_make_note(_scale_pitch(rank, fifths), 6, "eighth", voice, "up" if voice == 1 else "down"))
+                else:
+                    new.append(_rest_like(_make_note("D4", 6, "eighth", voice)))
+            if voice == 1:
+                new.append(_make_backup(meter[0] * 12))
+        for k, el in enumerate(new):
+            m.insert(at + k, el)
+        done += 1
+    return done
+
+
+def make_seconds(root: ET.Element, rng: random.Random) -> int:
+    """Turn the double stops of some bars into seconds, whose note heads run together in thick print."""
+    fifths, done = 0, 0
+    for m in root.iter("measure"):
+        fifths = int(m.findtext("attributes/key/fifths") or fifths)
+        if rng.random() < 0.4:
+            continue
+        for g in _onsets(m):
+            if len(g) != 2 or any(n.find("pitch") is None or n.find("accidental") is not None for n in g):
+                continue
+            high, low = sorted(g, key=_pitch_rank, reverse=True)
+            rank = _pitch_rank(high) - 1
+            if rank < 29:
+                continue
+            step, pitch = _STEP_ORDER[rank % 7], low.find("pitch")
+            for old in list(pitch):
+                pitch.remove(old)
+            ET.SubElement(pitch, "step").text = step
+            alter = KEY_ALTERS.get(fifths, {}).get(step, 0)
+            if alter:
+                ET.SubElement(pitch, "alter").text = str(alter)
+            ET.SubElement(pitch, "octave").text = str(rank // 7)
+            done += 1
+    return done
+
+
+def lengthen(root: ET.Element, more: ET.Element) -> None:
+    """Append the bars of `more` (same key) so that the staff is printed small and dense."""
+    part, extra = root.find("part"), more.find("part")
+    last = None
+    for t in part.iter("time"):
+        last = t
+    for i, m in enumerate(extra.findall("measure")):
+        a = m.find("attributes")
+        if i == 0 and a is not None:
+            for tag in ("divisions", "key", "clef"):
+                for el in a.findall(tag):
+                    a.remove(el)
+            t = a.find("time")
+            if t is not None and last is not None and ET.tostring(t).strip() == ET.tostring(last).strip():
+                a.remove(t)
+            if len(a) == 0:
+                m.remove(a)
+        part.append(m)
+    for i, m in enumerate(part.findall("measure"), 1):
+        m.set("number", str(i))
+
+
+def generate_hard_system_xml(rng: random.Random, pool: dict[tuple[int, int, int], list[ET.Element]]) -> ET.Element:
+    """One synthetic system for v14: real measures or templates plus what the models misread most on real pages."""
+    regular = {k: v for k, v in pool.items() if not (k[2] == 8 and k[1] in IRREGULAR_EIGHTH_BEATS)}
+    want_tuplet, irregular = rng.random() < HARD_TUPLET, rng.random() < REALISTIC_IRREGULAR
+
+    def base() -> ET.Element:
+        root = generate_irregular_system_xml(rng, pool) if irregular else None
+        if root is None and regular and rng.random() < 0.7:
+            root = generate_recombined_system_xml(rng, regular)
+        return root if root is not None else generate_synthetic_system_xml(rng)
+
+    root = base()
+    for _attempt in range(60):
+        if has_tuplet(root) == want_tuplet:
+            break
+        root = base()
+    if rng.random() < HARD_DENSE:
+        key = root.findtext(".//key/fifths")
+        for _attempt in range(40):
+            more = base()
+            if more.findtext(".//key/fifths") == key and more.find(".//time") is not None:
+                lengthen(root, more)
+                break
+    r = rng.random()
+    if r < HARD_ALTERNATING:
+        make_alternating(root, rng)
+    elif r < HARD_ALTERNATING + HARD_RESTS:
+        add_rests(root, rng)
+    if rng.random() < HARD_SECONDS:
+        make_seconds(root, rng)
+    r = rng.random()
+    if r < HARD_GRACE_AFTER:
+        add_after_graces(root, rng)
+    elif r < HARD_GRACE_AFTER + HARD_GRACE_CHAIN:
+        add_after_graces(root, rng, chain=True)
+    elif r < HARD_GRACE_AFTER + HARD_GRACE_CHAIN + HARD_GRACE_BEFORE:
+        add_grace_notes(root, rng, prob=0.2)
+    if rng.random() < REALISTIC_DYNAMICS:
+        add_dynamics(root, rng)
+    return root
+
+
 def _draw_dombra_overlays(gray_img: Image.Image, rng: random.Random) -> Image.Image:
     """
     Draw authentic Kazakh dombra markings ABOVE/BELOW the staff that are NOT in MusicXML tokens:
@@ -1051,6 +1345,120 @@ for item in spec:
     os.remove(spec_path)
 
 
+# Width of a printed line in staff spaces. Real mined staves: 5% 85, 50% 101, 95% 133. The renders of v8 and v13 were
+# scaled to one width whatever they held, so short systems came out with notes two or three times too large.
+LINE_WIDTHS = (88, 100, 112, 126, 142, 160)
+MSCORE_FONTS = ("Finale Maestro", "Finale Maestro", "Leland", "Emmentaler", "Bravura", "Petaluma", "Gonville")
+MSCORE_STYLE = """<?xml version="1.0"?><museScore version="4.50"><Style>
+<pageWidth>{page:.3f}</pageWidth><pageHeight>5</pageHeight><pagePrintableWidth>{line:.3f}</pagePrintableWidth>
+<pageEvenLeftMargin>0.2</pageEvenLeftMargin><pageOddLeftMargin>0.2</pageOddLeftMargin>
+<pageEvenTopMargin>1</pageEvenTopMargin><pageOddTopMargin>1</pageOddTopMargin>
+<spatium>1.75</spatium><musicalSymbolFont>{font}</musicalSymbolFont><showMeasureNumber>0</showMeasureNumber>
+<lastSystemFillLimit>0</lastSystemFillLimit><minMeasureWidth>4</minMeasureWidth>
+<showHeader>0</showHeader><showFooter>0</showFooter><hideInstrumentNameIfOneInstrument>1</hideInstrumentNameIfOneInstrument>
+</Style></museScore>"""
+
+
+def _finish_render(im: Image.Image, rng: random.Random) -> Image.Image:
+    """Crop to the ink, scale to the training width and leave a margin like the crops of real staves."""
+    if im.mode in ("RGBA", "LA"):
+        white = Image.new("RGBA", im.size, "white")
+        white.alpha_composite(im.convert("RGBA"))
+        im = white
+    im = im.convert("L")
+    ys, xs = np.where(np.array(im) < 200)
+    im = im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+    side, height = 1400 - rng.randint(24, 70), 0
+    im = im.resize((side, max(20, round(im.height * side / im.width))), Image.LANCZOS)
+    top, bottom = rng.randint(22, 60), rng.randint(16, 46)
+    height = im.height + top + bottom
+    page = Image.new("L", (1400, height), 255)
+    page.paste(im, (rng.randint(8, 1400 - side - 8), top))
+    return page
+
+
+def render_book_like(xml_paths: list[str], png_dir: str, seed: int, mscore_share: float = 0.75) -> dict[str, str]:
+    """
+    Print each system on one full line, note size as in the books, half by MuseScore and half by Verovio.
+    Returns {file name: program}. A system that does not fit on a line is tried again on a longer one.
+    """
+    rng = random.Random(seed)
+    os.makedirs(png_dir, exist_ok=True)
+    done: dict[str, str] = {}
+    start = {p: rng.choices(range(len(LINE_WIDTHS)), weights=[22, 26, 22, 14, 10, 6])[0] for p in xml_paths}
+    use_mscore = {p for p in xml_paths if rng.random() < mscore_share} if shutil.which("mscore") else set()
+    tmp = os.path.join(png_dir, "_tmp")
+    os.makedirs(tmp, exist_ok=True)
+    font_of = {p: rng.choice(MSCORE_FONTS) for p in xml_paths}
+    for p in use_mscore:  # MuseScore does not draw a slur to a grace note, so the label must not have it either
+        tree = ET.parse(p)
+        for notations in tree.getroot().iter("notations"):
+            for sl in [x for x in notations.findall("slur") if x.get("number") == "5"]:
+                notations.remove(sl)
+        tree.write(p, encoding="utf-8", xml_declaration=True)
+    for level in range(len(LINE_WIDTHS)):
+        for font in sorted(set(MSCORE_FONTS)):
+            todo = [p for p in sorted(use_mscore) if p not in done and font_of[p] == font and start[p] <= level]
+            if not todo:
+                continue
+            line = LINE_WIDTHS[level] * 1.75 / 25.4
+            style, job = os.path.join(tmp, "s.mss"), os.path.join(tmp, "job.json")
+            with open(style, "w", encoding="utf-8") as f:
+                f.write(MSCORE_STYLE.format(page=line + 0.4, line=line, font=font))
+            with open(job, "w", encoding="utf-8") as f:
+                json.dump([{"in": p, "out": os.path.join(tmp, os.path.basename(p)[:-9] + ".png")} for p in todo], f)
+            subprocess.run(["mscore", "-S", style, "-T", "10", "-r", "300", "-j", job], capture_output=True, check=False)
+            for p in todo:
+                stem = os.path.basename(p)[:-9]
+                pages = sorted(glob.glob(os.path.join(tmp, stem + "-*.png")))
+                if len(pages) == 1:
+                    with Image.open(pages[0]) as im:
+                        if im.height < 0.45 * im.width and im.width > 0.8 * line * 300 and _one_staff(im):
+                            _finish_render(im, rng).save(os.path.join(png_dir, stem + ".png"))
+                            done[p] = "mscore " + font
+                for f in pages:
+                    os.remove(f)
+    rest = [p for p in xml_paths if p not in done]
+    render_py = r"""
+import json, sys, verovio, cairosvg
+spec = json.load(open(sys.argv[1]))
+tk = verovio.toolkit()
+for item in spec:
+    for width in item["widths"]:
+        tk.setOptions({"breaks": "auto", "font": item["font"], "scale": 60, "pageWidth": int(width * 18), "pageHeight": 3000, "adjustPageHeight": True,
+                       "minLastJustification": 0.0, "pageMarginTop": 40, "pageMarginBottom": 40, "pageMarginLeft": 10, "pageMarginRight": 10,
+                       "svgViewBox": True, "mnumInterval": 0, "header": "none", "footer": "none"})
+        tk.loadFile(item["xml"])
+        svg = tk.renderToSVG(1)
+        if tk.getPageCount() == 1 and svg.count('class="system"') == 1:
+            break
+    cairosvg.svg2png(bytestring=svg.encode("utf-8"), write_to=item["png"], background_color="white", output_width=1900)
+"""
+    spec = [{"xml": p, "png": os.path.join(tmp, os.path.basename(p)[:-9] + ".png"), "font": rng.choice(["Leipzig", "Bravura"]),
+             "widths": list(LINE_WIDTHS[start[p]:]) + [190, 230]} for p in rest]
+    if spec:
+        with open(os.path.join(tmp, "v.json"), "w", encoding="utf-8") as f:
+            json.dump(spec, f)
+        env = dict(os.environ)
+        env["DYLD_FALLBACK_LIBRARY_PATH"] = "/opt/homebrew/lib:" + env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+        subprocess.run(["uvx", "--python", "3.12", "--with", "verovio", "--with", "cairosvg", "python", "-c", render_py, os.path.join(tmp, "v.json")],
+                       env=env, check=True, stderr=subprocess.DEVNULL)
+        for item in spec:
+            with Image.open(item["png"]) as im:
+                _finish_render(im, rng).save(os.path.join(png_dir, os.path.basename(item["png"])))
+            done[item["xml"]] = "verovio"
+    shutil.rmtree(tmp)
+    return {os.path.basename(p): v for p, v in done.items()}
+
+
+def _one_staff(im: Image.Image) -> bool:
+    """Exactly five long dark rows groups: one staff line system, not two."""
+    white = Image.new("RGBA", im.size, "white")
+    white.alpha_composite(im.convert("RGBA"))
+    dark = (np.array(white.convert("L")) < 140).mean(1) > 0.6
+    return int((dark[1:] & ~dark[:-1]).sum() + dark[0]) == 5
+
+
 def build_training_pack(
     out_dir: str,
     num_synthetic: int = 1200,
@@ -1061,6 +1469,12 @@ def build_training_pack(
     allow_leaks: bool = False,
     recombine_ratio: float = 0.25,
     curriculum: bool = False,
+    realistic: bool = False,
+    hard: bool = False,
+    extra_gold_dir: str | None = None,
+    val_only_dir: str | None = None,
+    val_only_count: int = 0,
+    val_only_exclude: set[int] | None = None,
 ) -> dict:
     rng = random.Random(seed)
     split_cfg = dataset_split.load_split_config()
@@ -1121,6 +1535,17 @@ def build_training_pack(
                         "image": f"real_gold/images/{sid}.png",
                         "musicxml": f"real_gold/musicxml/{sid}.musicxml",
                     })
+    # 1a. More human-checked real staves in the same layout as dombra_dataset (omr_review_app/check/train_gold)
+    if extra_gold_dir:
+        with open(os.path.join(extra_gold_dir, "manifest.jsonl"), "r", encoding="utf-8") as f:
+            for rec in (json.loads(line) for line in f if line.strip()):
+                if dataset_split.title_matches_test_piece(rec.get("title", ""), split_cfg, include_mining_excludes=True):
+                    raise SystemExit(f"{rec['sampleId']} is a locked test piece")
+                sid = rec["sampleId"]
+                shutil.copy2(os.path.join(extra_gold_dir, rec["imageRelPath"]), os.path.join(real_png_dir, f"{sid}.png"))
+                shutil.copy2(os.path.join(extra_gold_dir, rec["musicxmlRelPath"]), os.path.join(real_xml_dir, f"{sid}.musicxml"))
+                real_records.append({"sampleId": sid, "pieceId": rec["pieceId"], "source": "real_gold",
+                                     "image": f"real_gold/images/{sid}.png", "musicxml": f"real_gold/musicxml/{sid}.musicxml"})
     print(f"[split] Held out {held_out_gold} gold staves of locked test pieces {sorted(test_piece_ids)}", flush=True)
 
     # 1b. Copy leak-free mined real Kazakh staves (Noisy-Student self-training) when provided
@@ -1148,6 +1573,33 @@ def build_training_pack(
                             "musicxml": f"noisy_student/musicxml/{sid}.musicxml",
                         })
 
+    # 1c. Extra real staves used only for validation (kuis that are not in the training data)
+    val_only_records = []
+    if val_only_dir and val_only_count > 0:
+        trained_kuis = {r["pieceId"] for r in ns_records}
+        with open(os.path.join(val_only_dir, "manifest.jsonl"), "r", encoding="utf-8") as f:
+            recs = [json.loads(line) for line in f if line.strip()]
+        by_kui: dict[str, list[dict]] = {}
+        for rec in recs:
+            kui = f"ns_{rec['page'].split('-')[0]}"
+            if kui not in trained_kuis and int(kui.split("k")[-1]) not in (val_only_exclude or set()):
+                by_kui.setdefault(kui, []).append(rec)
+        picker = random.Random(seed + 2)
+        order = sorted(by_kui)
+        picker.shuffle(order)
+        for kui in order[:val_only_count]:  # one staff per kui, so many books are covered
+            rec = picker.choice(by_kui[kui])
+            sid = rec["sampleId"]
+            shutil.copy2(os.path.join(val_only_dir, rec["imageRelPath"]), os.path.join(ns_png_dir, f"{sid}.png"))
+            shutil.copy2(os.path.join(val_only_dir, rec["musicxmlRelPath"]), os.path.join(ns_xml_dir, f"{sid}.musicxml"))
+            val_only_records.append({
+                "sampleId": sid,
+                "pieceId": kui,
+                "source": "real_val_only",
+                "image": f"noisy_student/images/{sid}.png",
+                "musicxml": f"noisy_student/musicxml/{sid}.musicxml",
+            })
+
     # 2. Generate synthetic Kazakh dombra MusicXMLs
     #    - 80% procedural tökpe + shertpe Kazakh dombra systems (incl. 4/4<->2/4 switches & dense 16th double-stops)
     #    - 20% re-rendered copies of real verified gold MusicXMLs with fresh fonts & dynamic PDF-twin scans
@@ -1161,7 +1613,7 @@ def build_training_pack(
         os.path.join(out_dir, r["musicxml"]) for r in ns_records if r.get("teacherAgreement") is not None
     ]
     measure_pool = (
-        build_real_measure_pool(real_xml_pool + agreed_ns_xmls) if (recombine_ratio > 0 or curriculum) else {}
+        build_real_measure_pool(real_xml_pool + agreed_ns_xmls) if (recombine_ratio > 0 or curriculum or realistic or hard) else {}
     )
     levels: dict[int, int] = {}
     n_recombined = 0
@@ -1173,10 +1625,14 @@ def build_training_pack(
         p = os.path.join(synth_xml_dir, f"synth_{i:05d}.musicxml")
         r = rng.random()
         root = None
-        if curriculum:
+        if curriculum or realistic or hard:
             level = rng.choices([1, 2, 3], weights=[0.34, 0.33, 0.33], k=1)[0]
             for _attempt in range(20):
-                root = generate_curriculum_system_xml(rng, measure_pool, level)
+                root = (
+                    generate_hard_system_xml(rng, measure_pool) if hard
+                    else generate_realistic_system_xml(rng, measure_pool) if realistic
+                    else generate_curriculum_system_xml(rng, measure_pool, level)
+                )
                 if gen_guard is None or gen_guard.check_root(root) is None:
                     break
                 n_redrawn += 1
@@ -1201,7 +1657,11 @@ def build_training_pack(
 
     # 3. Render all synthetic MusicXMLs -> PNGs via Verovio
     if synth_xmls:
-        render_xml_batch_to_pngs(synth_xmls, synth_png_dir, seed=seed)
+        if hard:
+            engravers = render_book_like(synth_xmls, synth_png_dir, seed=seed)
+            print("Engraved by", {k: sum(v == k for v in engravers.values()) for k in sorted(set(engravers.values()))}, flush=True)
+        else:
+            render_xml_batch_to_pngs(synth_xmls, synth_png_dir, seed=seed)
         for idx, p in enumerate(synth_xmls, 1):
             png_p = os.path.join(synth_png_dir, os.path.basename(p).replace(".musicxml", ".png"))
             with Image.open(png_p) as im:
@@ -1230,7 +1690,7 @@ def build_training_pack(
     leaks: list[dict] = []
     if test_gold_xmls:
         detector = dataset_split.LeakDetector(test_gold_xmls)
-        for rec in real_records + ns_records + synth_records:
+        for rec in real_records + ns_records + val_only_records + synth_records:
             hit = detector.check(os.path.join(out_dir, rec["musicxml"]))
             if hit:
                 leaks.append({"sampleId": rec["sampleId"], "source": rec["source"], "matches": os.path.basename(hit)})
@@ -1258,10 +1718,13 @@ def build_training_pack(
         "syntheticRecombinedFromRealMeasures": n_recombined,
         "syntheticRedrawnForTestOverlap": n_redrawn,
         "curriculum": (
-            {str(lv): sum(1 for v in levels.values() if v == lv) for lv in (1, 2, 3)} if curriculum else None
+            {str(lv): sum(1 for v in levels.values() if v == lv) for lv in (1, 2, 3)} if levels else None
         ),
+        "realisticMix": realistic,
+        "hardMix": hard,
+        "realValOnlyCount": len(val_only_records),
         "realMeasurePoolSize": sum(len(v) for v in measure_pool.values()),
-        "samples": real_records + ns_records + synth_records,
+        "samples": real_records + ns_records + val_only_records + synth_records,
     }
     with open(os.path.join(out_dir, "pack_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
@@ -1291,6 +1754,15 @@ def main() -> None:
         help="Generate synthetic systems at difficulty levels 1-3 (grace notes, irregular meters) for curriculum training",
     )
     parser.add_argument(
+        "--realistic", action="store_true",
+        help="Synthetic systems with the grace, tuplet and meter shares of real staves plus dynamics (v13); damage levels as in --curriculum",
+    )
+    parser.add_argument("--hard", action="store_true", help="Synthetic systems aimed at the errors on real pages (v14)")
+    parser.add_argument("--extra-gold-dir", default=None, help="Human-checked real staves to add (manifest.jsonl, images, musicxml)")
+    parser.add_argument("--val-only-dir", default=None, help="Mined real staves to use only for validation (kuis not in --noisy-student-dir)")
+    parser.add_argument("--val-only-count", type=int, default=0)
+    parser.add_argument("--val-only-exclude", default="", help="Comma-separated kui ids that must stay out of validation (real test pages)")
+    parser.add_argument(
         "--recombine-ratio", type=float, default=0.25,
         help="Share of synthetic systems recombined from complete real measures (0 disables)",
     )
@@ -1306,6 +1778,12 @@ def main() -> None:
         allow_leaks=args.allow_leaks,
         recombine_ratio=args.recombine_ratio,
         curriculum=args.curriculum,
+        realistic=args.realistic,
+        hard=args.hard,
+        extra_gold_dir=args.extra_gold_dir,
+        val_only_dir=args.val_only_dir,
+        val_only_count=args.val_only_count,
+        val_only_exclude={int(x) for x in args.val_only_exclude.split(",") if x.strip()},
     )
     zsz = os.path.getsize(args.zip_path) // 1024 if args.zip_path and os.path.exists(args.zip_path) else 0
     print(f"Built training pack ({meta['generatorVersion']}): real_gold={meta['realGoldCount']}, noisy_student={meta['noisyStudentCount']}, synthetic={meta['syntheticCount']}, textures={len(meta['textures'])} -> {args.zip_path} ({zsz} KB)")

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Қате тактіні белгілеу</title>
+<style>
+  :root {
+    --desk: #ECEEF0; --paper: #FFFFFF; --ink: #111827; --muted: #525B68; --line: #D5DAE0; --line-strong: #98A2AE;
+    --ok: #15803D; --ok-dark: #166534; --err: #B91C1C; --err-bg: #FEF2F2; --play: #1D4ED8;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--desk); color: var(--ink); font: 16px/1.45 var(--font); padding-bottom: 96px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, .bar:focus-visible { outline: 3px solid var(--play); outline-offset: 2px; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--paper); border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; gap: 16px; align-items: center; }
+  .track { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .track div { height: 100%; width: 0; background: var(--ok); transition: width .2s; }
+  .count { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .save { color: var(--muted); font-size: 14px; min-width: 84px; text-align: right; }
+  .save.bad { color: var(--err); font-weight: 600; }
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 20px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .from { color: var(--muted); margin: 0 0 14px; }
+  .how { margin: 0 0 14px; max-width: 70ch; }
+  .link { background: none; border: 0; padding: 4px 0; color: var(--play); text-decoration: underline; }
+  #whole { display: block; max-width: 100%; margin: 8px 0 14px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  #whole[hidden] { display: none; }
+  .bars { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  .bar { flex: 1 1 300px; max-width: 640px; min-width: 0; background: var(--paper); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; cursor: pointer; display: flex; flex-direction: column; }
+  .bar:hover { border-color: var(--line-strong); }
+  .bar.wrong { border-color: var(--err); background: var(--err-bg); }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .top b { font-size: 15px; }
+  .say { border: 1px solid var(--line-strong); background: #fff; border-radius: 6px; padding: 4px 14px; font-size: 14px; }
+  .wrong .say { background: var(--err); border-color: var(--err); color: #fff; font-weight: 700; }
+  .cap { color: var(--muted); font-size: 13px; margin: 6px 0 2px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pic { background: #fff; border-radius: 6px; border: 1px solid var(--line); padding: 4px; height: 170px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .pic img, .pic svg { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+  .pic svg { width: 100%; height: 100%; }
+  .listen { border: 1px solid var(--line-strong); background: #fff; border-radius: 6px; padding: 3px 10px; font-size: 14px; }
+  .fix { margin-top: 10px; border-top: 1px solid #FECACA; padding-top: 10px; cursor: default; }
+  .fix p { margin: 0 0 8px; font-weight: 600; }
+  .alts { display: grid; gap: 8px; }
+  .alt { display: block; width: 100%; background: #fff; border: 2px solid var(--line); border-radius: 8px; padding: 6px; text-align: left; }
+  .alt .pic { height: 120px; border: 0; }
+  .alt.on, .none.on { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+  .alt span, .none { font-size: 14px; }
+  .none { background: #fff; border: 2px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; text-align: left; }
+  .why { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .why button { border: 1px solid var(--line-strong); background: #fff; border-radius: 999px; padding: 5px 12px; font-size: 14px; }
+  .why button.on { background: var(--err); border-color: var(--err); color: #fff; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--paper); border-top: 1px solid var(--line); padding: 12px 20px; }
+  footer div { max-width: 1280px; margin: 0 auto; display: flex; gap: 10px; justify-content: space-between; align-items: center; }
+  footer button { border: 1px solid var(--line-strong); background: #fff; border-radius: 8px; padding: 11px 16px; min-height: 46px; }
+  footer .next { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; min-width: 250px; }
+  footer .next:hover { background: var(--ok-dark); }
+  footer button:disabled { opacity: .4; cursor: default; }
+  .end { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 24px; max-width: 640px; }
+  @media (max-width: 640px) {
+    main { padding: 14px 12px; } header { padding: 10px 12px; } footer { padding: 10px 12px; }
+    .bar { flex-basis: 100%; } .save { min-width: 0; } .wide { display: none; } #skip::first-letter { text-transform: uppercase; } footer button { padding: 10px; } footer .next { min-width: 0; flex: 1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="count" id="count">0 / 0</span>
+  <div class="track" aria-hidden="true"><div id="fill"></div></div>
+  <span class="save" id="save" role="status"></span>
+</header>
+<main id="main"><p>Жүктеліп жатыр...</p></main>
+<footer id="foot" hidden><div>
+  <button type="button" id="prev">Алдыңғы</button>
+  <button type="button" id="skip"><span class="wide">Білмеймін, </span>өткізу</button>
+  <button type="button" class="next" id="next">Бәрі дұрыс, келесі</button>
+</div></footer>
+<script>
+const WHY = [["pitch", "Биіктігі"], ["length", "Ұзақтығы"], ["missing", "Нота жетіспейді"], ["extra", "Артық нота"], ["grace", "Форшлаг"], ["sign", "f, p сияқты белгі"]];
+const $ = id => document.getElementById(id);
+let items = [], marks = {}, at = 0, ctx = null, playing = [];
+
+const markOf = id => marks[id] || (marks[id] = { wrong: {}, done: false, skipped: false });
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const btn = (cls, text, fn) => { const b = el("button", cls, text); b.type = "button"; b.onclick = e => { e.stopPropagation(); fn(); }; return b; };
+
+async function save(id) {
+  $("save").className = "save"; $("save").textContent = "Сақталуда...";
+  try {
+    const r = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...markOf(id) }) });
+    if (!r.ok) throw new Error(r.status);
+    $("save").textContent = "Сақталды";
+  } catch (e) {
+    $("save").className = "save bad"; $("save").textContent = "Сақталмады. Сервер қосулы ма?";
+  }
+}
+
+function stop() { playing.forEach(o => { try { o.stop(); } catch (e) {} }); playing = []; }
+function play(notes) {
+  stop();
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume();
+  const beat = 0.55, t0 = ctx.currentTime + 0.05;
+  for (const [on, midi, len] of notes) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + on * beat;
+    o.type = "triangle"; o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + Math.max(0.12, len * beat));
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + Math.max(0.14, len * beat) + 0.02); playing.push(o);
+  }
+}
+
+function svgBox(svg) { const d = el("div", "pic"); d.innerHTML = svg; const s = d.querySelector("svg"); if (s) { s.removeAttribute("width"); s.removeAttribute("height"); s.setAttribute("preserveAspectRatio", "xMidYMid meet"); s.setAttribute("aria-hidden", "true"); } return d; }
+
+function drawBar(item, bar, i) {
+  const m = markOf(item.id), w = m.wrong[i], c = el("section", "bar" + (w ? " wrong" : ""));
+  const flip = () => { if (m.wrong[i]) delete m.wrong[i]; else m.wrong[i] = { alt: null, why: [] }; save(item.id); redraw(i); };
+  c.onclick = flip;
+  const top = el("div", "top");
+  top.append(el("b", "", (i + 1) + "-такт"));
+  const say = btn("say", "Қате", flip); say.setAttribute("aria-label", (i + 1) + "-такт қате"); say.setAttribute("aria-pressed", !!w); top.append(say);
+  const cap1 = el("div", "cap", "Кітапта"), p1 = el("div", "pic"), im = el("img"); im.src = "/check-img/" + bar.img; im.alt = (i + 1) + "-тактінің сканы"; p1.append(im);
+  const cap2 = el("div", "cap", "Модель оқығаны"); cap2.append(btn("listen", "Тыңдау", () => play(bar.sound)));
+  c.append(top, cap1, p1, cap2, svgBox(bar.svg));
+  if (w) {
+    const f = el("div", "fix"); f.onclick = e => e.stopPropagation();
+    if (bar.alts.length) {
+      f.append(el("p", "", "Дұрысы осылардың бірі ме?"));
+      const box = el("div", "alts");
+      bar.alts.forEach((a, k) => {
+        const b = btn("alt" + (w.alt === k ? " on" : ""), "", () => { w.alt = w.alt === k ? null : k; save(item.id); redraw(i); });
+        b.setAttribute("aria-pressed", w.alt === k); b.setAttribute("aria-label", (k + 1) + "-нұсқа дұрыс"); b.append(svgBox(a.svg)); box.append(b);
+        box.append(btn("listen", (k + 1) + "-нұсқаны тыңдау", () => play(a.sound)));
+      });
+      box.append(btn("none" + (w.alt === -1 ? " on" : ""), "Ешқайсысы дұрыс емес", () => { w.alt = w.alt === -1 ? null : -1; save(item.id); redraw(i); }));
+      f.append(box);
+    }
+    const why = el("div", "why"); why.setAttribute("aria-label", "Не қате (міндетті емес)");
+    WHY.forEach(([key, name]) => { const on = w.why.includes(key), b = btn(on ? "on" : "", name, () => { w.why = on ? w.why.filter(x => x !== key) : [...w.why, key]; save(item.id); redraw(i); }); b.setAttribute("aria-pressed", on); why.append(b); });
+    f.append(el("div", "cap", "Не қате? (міндетті емес)"), why);
+    c.append(f);
+  }
+  return c;
+}
+
+function redraw(i) { const item = items[at], old = document.querySelectorAll(".bar")[i]; old.replaceWith(drawBar(item, item.bars[i], i)); foot(); }
+function foot() {
+  const n = Object.keys(markOf(items[at].id).wrong).length, done = items.filter(x => markOf(x.id).done).length;
+  $("next").textContent = n ? n + " қате белгіленді, келесі" : "Бәрі дұрыс, келесі";
+  $("prev").disabled = at === 0;
+  $("count").textContent = (at + 1) + " / " + items.length; $("fill").style.width = 100 * done / items.length + "%";
+}
+
+function show() {
+  stop();
+  const main = $("main"); main.replaceChildren(); $("foot").hidden = at >= items.length;
+  if (at >= items.length) {
+    const done = items.filter(x => markOf(x.id).done && !markOf(x.id).skipped), bars = done.reduce((s, x) => s + x.bars.length, 0), bad = done.reduce((s, x) => s + Object.keys(markOf(x.id).wrong).length, 0);
+    const e = el("div", "end"); e.append(el("h1", "", "Рақмет, бітті"), el("p", "", done.length + " жол тексерілді: " + bars + " тактінің " + bad + "-і қате."), el("p", "", "Енді Claude чатына «тексердім» деп жазыңыз."), btn("link", "Басынан қарап шығу", () => { at = 0; show(); }));
+    main.append(e); $("count").textContent = items.length + " / " + items.length; $("fill").style.width = "100%"; return;
+  }
+  const item = items[at];
+  main.append(el("h1", "", item.title), el("p", "from", [...new Set([item.author, item.book, item.line + "-жол"])].filter(Boolean).join(", ")));
+  main.append(el("p", "how", "Кітаптағы такт пен модель оқығанын салыстырыңыз. Қате тактіні ғана басыңыз. П, V белгілері мен саусақ сандарына қарамаңыз."));
+  const whole = el("img"); whole.id = "whole"; whole.src = "/check-img/" + item.img; whole.alt = "Толық жолдың сканы"; whole.hidden = true;
+  const t = btn("link", "Толық жолды көрсету", () => { whole.hidden = !whole.hidden; t.textContent = whole.hidden ? "Толық жолды көрсету" : "Толық жолды жасыру"; });
+  const grid = el("div", "bars"); item.bars.forEach((b, i) => grid.append(drawBar(item, b, i)));
+  main.append(t, whole, grid); foot(); window.scrollTo(0, 0);
+}
+
+function go(step, flags) { if (flags) { Object.assign(markOf(items[at].id), flags); save(items[at].id); } at = Math.max(0, at + step); show(); }
+$("prev").onclick = () => go(-1);
+$("skip").onclick = () => go(1, { done: true, skipped: true });
+$("next").onclick = () => go(1, { done: true, skipped: false });
+document.addEventListener("keydown", e => {
+  if (at >= items.length || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[1-9]$/.test(e.key) && items[at].bars[e.key - 1]) document.querySelectorAll(".bar .say")[e.key - 1].click();
+  else if (e.key === "Enter" && e.target.tagName !== "BUTTON") $("next").click();
+  else if (e.key === "ArrowLeft") $("prev").click();
+});
+
+fetch("/api/check").then(r => r.json()).then(d => {
+  items = d.items; marks = d.marks || {};
+  if (!items.length) { $("main").textContent = "Тексеретін жол жоқ."; return; }
+  const first = items.findIndex(x => !markOf(x.id).done); at = first < 0 ? items.length : first; show();
+}).catch(() => { $("main").textContent = "Жүктелмеді. Серверді қайта қосыңыз: ./start_omr_review.sh"; });
+</script>
+</body>
+</html>

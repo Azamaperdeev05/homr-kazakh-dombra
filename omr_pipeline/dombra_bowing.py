@@ -210,27 +210,29 @@ def detect_bowing_marks(img_path_or_gray: str | np.ndarray) -> tuple[list[Bowing
     return dedup, (top_y, bot_y, left_x, right_x)
 
 
-def inject_bowing_into_musicxml(
-    img_path: str,
-    mxml_in: str,
-    mxml_out: str,
+def inject_bowing_into_measures(
+    img_path_or_gray: str | np.ndarray,
+    measures: list[ET.Element],
 ) -> dict:
     """
     Detect `П` / `V` marks on a single-system scan and inject `<down-bow/>` / `<up-bow/>`
-    onto the horizontally aligned note/chord onsets in its MusicXML.
+    onto the horizontally aligned voice-1 main note/chord onsets in `measures` (in place).
+    Grace notes and rests are skipped so they never distort spacing or steal bowing marks.
     """
-    marks, (top_y, bot_y, left_x, right_x) = detect_bowing_marks(img_path)
-    tree = ET.parse(mxml_in)
-    root = tree.getroot()
+    marks, (top_y, bot_y, left_x, right_x) = detect_bowing_marks(img_path_or_gray)
 
     # Collect primary-voice note/chord anchors in chronological order with cumulative rhythmic x-position
     anchors: list[tuple[float, ET.Element]] = []
     cur_t = 0.0
-    for m in root.findall(".//measure"):
+    for m in measures:
         cur_t += 1.5  # barline spacing
         for el in m:
             if el.tag == "note":
-                if el.find("chord") is not None or el.find("rest") is not None:
+                if (
+                    el.find("chord") is not None
+                    or el.find("rest") is not None
+                    or el.find("grace") is not None
+                ):
                     continue
                 voice = el.findtext("voice") or "1"
                 if voice != "1":
@@ -277,14 +279,90 @@ def inject_bowing_into_musicxml(
                     ET.SubElement(tech, mk.kind)
                     injected += 1
 
-    os.makedirs(os.path.dirname(os.path.abspath(mxml_out)), exist_ok=True)
-    tree.write(mxml_out, encoding="utf-8", xml_declaration=True)
     return {
         "detectedTotal": len(marks),
         "downBowCount": sum(1 for m in marks if m.kind == "down-bow"),
         "upBowCount": sum(1 for m in marks if m.kind == "up-bow"),
         "injectedIntoMusicXML": injected,
         "marks": [m.to_dict() for m in marks],
+    }
+
+
+def inject_bowing_into_musicxml(
+    img_path: str,
+    mxml_in: str,
+    mxml_out: str,
+) -> dict:
+    """
+    Detect `П` / `V` marks on a single-system scan and inject `<down-bow/>` / `<up-bow/>`
+    onto the horizontally aligned note/chord onsets in its MusicXML.
+    """
+    tree = ET.parse(mxml_in)
+    root = tree.getroot()
+    res = inject_bowing_into_measures(img_path, root.findall(".//measure"))
+    os.makedirs(os.path.dirname(os.path.abspath(mxml_out)), exist_ok=True)
+    tree.write(mxml_out, encoding="utf-8", xml_declaration=True)
+    return res
+
+
+def inject_bowing_into_full_score(
+    mxml_in: str,
+    mxml_out: str,
+    system_entries: list[tuple[str, list[int]]],
+) -> dict:
+    """
+    Detect and inject `П` / `V` bowing marks across every system of a full-score MusicXML.
+    `system_entries` is a list of `(system_image_path, measure_numbers)` aligned per system.
+    """
+    tree = ET.parse(mxml_in)
+    root = tree.getroot()
+    part = root.find("part")
+    measures_by_num: dict[int, ET.Element] = {}
+    if part is not None:
+        for m in part.findall("measure"):
+            try:
+                measures_by_num[int(m.attrib["number"])] = m
+            except (KeyError, ValueError):
+                continue
+
+    detected_total = 0
+    down_total = 0
+    up_total = 0
+    injected_total = 0
+    per_system: list[dict] = []
+
+    for sys_idx, (img_path, measure_nums) in enumerate(system_entries, 1):
+        sys_measures = [measures_by_num[n] for n in measure_nums if n in measures_by_num]
+        detected = 0
+        injected = 0
+        if img_path and os.path.isfile(img_path) and sys_measures:
+            try:
+                bres = inject_bowing_into_measures(img_path, sys_measures)
+                detected = int(bres.get("detectedTotal", 0))
+                down_total += int(bres.get("downBowCount", 0))
+                up_total += int(bres.get("upBowCount", 0))
+                injected = int(bres.get("injectedIntoMusicXML", 0))
+            except Exception:
+                detected = 0
+                injected = 0
+        detected_total += detected
+        injected_total += injected
+        per_system.append({
+            "systemIndex": sys_idx,
+            "measures": list(measure_nums),
+            "detected": detected,
+            "injected": injected,
+        })
+
+    os.makedirs(os.path.dirname(os.path.abspath(mxml_out)), exist_ok=True)
+    tree.write(mxml_out, encoding="utf-8", xml_declaration=True)
+    return {
+        "systemsProcessed": len(per_system),
+        "detectedTotal": detected_total,
+        "downBowCount": down_total,
+        "upBowCount": up_total,
+        "injectedTotal": injected_total,
+        "perSystem": per_system,
     }
 
 

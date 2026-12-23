@@ -1,0 +1,102 @@
+[
+ {
+  "id": "k01",
+  "title": "Жел қанат",
+  "engraver": "mscore",
+  "font": "Finale Maestro",
+  "wear": "thick",
+  "measures": 40,
+  "systems": 8,
+  "notes": 446
+ },
+ {
+  "id": "k02",
+  "title": "Қоңыр дала",
+  "engraver": "mscore",
+  "font": "Emmentaler",
+  "wear": "mid",
+  "measures": 32,
+  "systems": 8,
+  "notes": 366
+ },
+ {
+  "id": "k03",
+  "title": "Көк тұман",
+  "engraver": "verovio",
+  "font": "Leipzig",
+  "wear": "mid",
+  "measures": 32,
+  "systems": 8,
+  "notes": 299
+ },
+ {
+  "id": "k04",
+  "title": "Тұлпар дүбірі",
+  "engraver": "mscore",
+  "font": "Finale Maestro",
+  "wear": "broken",
+  "measures": 40,
+  "systems": 8,
+  "notes": 342
+ },
+ {
+  "id": "k05",
+  "title": "Сары самал",
+  "engraver": "verovio",
+  "font": "Bravura",
+  "wear": "thick",
+  "measures": 24,
+  "systems": 8,
+  "notes": 274
+ },
+ {
+  "id": "k06",
+  "title": "Айдын көл",
+  "engraver": "mscore",
+  "font": "Leland",
+  "wear": "mid",
+  "measures": 32,
+  "systems": 8,
+  "notes": 254
+ },
+ {
+  "id": "k07",
+  "title": "Ай астында",
+  "engraver": "verovio",
+  "font": "Bravura",
+  "wear": "heavy",
+  "measures": 24,
+  "systems": 8,
+  "notes": 440
+ },
+ {
+  "id": "k08",
+  "title": "Жез қоңырау",
+  "engraver": "mscore",
+  "font": "Emmentaler",
+  "wear": "broken",
+  "measures": 36,
+  "systems": 8,
+  "notes": 368
+ },
+ {
+  "id": "k09",
+  "title": "Қырдағы от",
+  "engraver": "verovio",
+  "font": "Leipzig",
+  "wear": "heavy",
+  "measures": 32,
+  "systems": 8,
+  "notes": 314
+ },
+ {
+  "id": "k10",
+  "title": "Бес белес",
+  "engraver": "verovio",
+  "font": "Leipzig",
+  "wear": "heavy",
+  "measures": 30,
+  "systems": 8,
+  "notes": 376
+ }
+]

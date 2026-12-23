@@ -1,0 +1,28 @@
+{
+  "pagesTotal": 391,
+  "pagesTranscribed": 381,
+  "pagesAligned": 337,
+  "systemsExamined": 2899,
+  "systemsAccepted": 1327,
+  "rejectedMisalignedPage": 44,
+  "rejectedBeatMismatch": 746,
+  "rejectedTooShortOrArtifacts": 190,
+  "rejectedGutterOrAspect": 90,
+  "rejectedTokenRoundtrip": 0,
+  "rejectedTeacherDisagreement": 546,
+  "mergedSources": [
+    "noisy_student_real_r3",
+    "shard_0",
+    "shard_1",
+    "shard_2",
+    "shard_3",
+    "shard_4",
+    "shard_5",
+    "shard_6",
+    "shard_7"
+  ],
+  "systemsMergedTotal": 1327,
+  "rejectedLeakCheck": 0,
+  "attemptedKuiIds": 158,
+  "agreementGate": true
+}

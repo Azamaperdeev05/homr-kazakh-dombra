@@ -1,0 +1,6 @@
+{
+  "name": "mula",
+  "date": "2026-12-23",
+  "made_from": "average of the weights of v16 (0.6) and v13 (0.4), see docs/HISTORY.md",
+  "license": "CC BY-SA 4.0, see LICENSE_WEIGHTS.md"
+}

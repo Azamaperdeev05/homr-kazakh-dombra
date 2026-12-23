@@ -37,7 +37,9 @@ def ensure_catalog(refresh: bool = False) -> dict:
         return json.load(f)
 
 
-def download_item(item: dict) -> str:
+def download_item(item: dict, retries: int = 4, timeout_sec: int = 45) -> str:
+    import time
+
     os.makedirs(PDFS_DIR, exist_ok=True)
     rel_path = item["path"]
     safe_name = f"{item['id']:04d}_{os.path.basename(rel_path)}"
@@ -45,13 +47,57 @@ def download_item(item: dict) -> str:
     if os.path.isfile(dst) and os.path.getsize(dst) > 1000:
         return dst
     encoded = urllib.parse.quote(rel_path, safe="/")
-    with open(dst, "wb") as out_f:
-        subprocess.run(
-            ["gh", "api", "-H", "Accept: application/vnd.github.raw", f"repos/{REPO}/contents/{encoded}"],
-            stdout=out_f,
-            check=True,
-        )
-    return dst
+    tmp_dst = dst + ".tmp"
+    last_err: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            with open(tmp_dst, "wb") as out_f:
+                subprocess.run(
+                    ["gh", "api", "-H", "Accept: application/vnd.github.raw", f"repos/{REPO}/contents/{encoded}"],
+                    stdout=out_f,
+                    timeout=timeout_sec,
+                    check=True,
+                )
+            if os.path.getsize(tmp_dst) <= 1000:
+                raise RuntimeError(f"Downloaded PDF too small ({os.path.getsize(tmp_dst)} bytes): {rel_path}")
+            os.replace(tmp_dst, dst)
+            return dst
+        except Exception as e:
+            last_err = e
+            if os.path.exists(tmp_dst):
+                os.remove(tmp_dst)
+            if attempt < retries:
+                print(f"[fetch] id={item['id']} failed (attempt {attempt}/{retries}), retrying...", file=sys.stderr, flush=True)
+                time.sleep(3 * attempt)
+    raise RuntimeError(f"Failed to download id={item['id']} after {retries} attempts: {last_err}")
+
+
+def build_ingest_command(
+    item: dict,
+    pdf_path: str,
+    backend: str = "local",
+    custom_weights: str | None = None,
+    stock: bool = False,
+    tab: str | None = None,
+    detect_bowing: bool = False,
+) -> list[str]:
+    cmd = [
+        sys.executable,
+        os.path.join(PIPELINE_DIR, "ingest_kui.py"),
+        pdf_path,
+        "--title", item["t"],
+        "--composer", item["a"],
+        "--backend", backend,
+    ]
+    if custom_weights:
+        cmd.extend(["--custom-weights", custom_weights])
+    if stock:
+        cmd.append("--stock")
+    if detect_bowing:
+        cmd.append("--detect-bowing")
+    if tab:
+        cmd.extend(["--tab", tab])
+    return cmd
 
 
 def main() -> None:
@@ -62,7 +108,15 @@ def main() -> None:
     parser.add_argument("--ids", type=int, nargs="*", default=None, help="Download specific item IDs")
     parser.add_argument("--ingest", action="store_true", help="Run ingest_kui.py on downloaded PDFs")
     parser.add_argument("--backend", choices=["local", "colab"], default="local", help="Backend for --ingest")
-    parser.add_argument("--custom-weights", default=None, help="Optional custom ONNX weights directory for --ingest")
+    parser.add_argument("--custom-weights", default=None, help="Directory with other ONNX weights for --ingest instead of models/mula")
+    parser.add_argument("--stock", action="store_true", help="Use the original upstream weights without any of our steps")
+    parser.add_argument("--detect-bowing", action="store_true", help="Pass --detect-bowing to ingest_kui.py")
+    parser.add_argument(
+        "--tab", default=None, metavar="TUNING",
+        help="Pass --tab TUNING to ingest_kui.py (e.g. auto, quart, quint)",
+    )
+    parser.add_argument("--workers", type=int, default=1, help="Parallel download threads (e.g. 4 for batch mining)")
+    parser.add_argument("--skip-failed", action="store_true", help="Warn and continue if individual PDF downloads fail after retries")
     parser.add_argument("--refresh", action="store_true", help="Refresh cached data.json from GitHub")
     args = parser.parse_args()
 
@@ -84,25 +138,64 @@ def main() -> None:
             return
 
     if args.ids:
+        requested = []
         for item_id in args.ids:
             item = by_id.get(item_id)
             if not item:
                 print(f"[warn] id={item_id} not found", file=sys.stderr)
                 continue
-            pdf_path = download_item(item)
-            print(f"Downloaded id={item_id}: {item['t']} — {item['a']} -> {pdf_path}", flush=True)
-            if args.ingest:
-                cmd = [
-                    sys.executable,
-                    os.path.join(PIPELINE_DIR, "ingest_kui.py"),
-                    pdf_path,
-                    "--title", item["t"],
-                    "--composer", item["a"],
-                    "--backend", args.backend,
-                ]
-                if args.custom_weights:
-                    cmd.extend(["--custom-weights", args.custom_weights])
-                subprocess.run(cmd, check=True)
+            requested.append(item)
+
+        if not requested:
+            return
+
+        if args.workers > 1 and not args.ingest:
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+
+            ok_count = 0
+            fail_count = 0
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                fut_map = {pool.submit(download_item, it): it for it in requested}
+                for fut in as_completed(fut_map):
+                    it = fut_map[fut]
+                    try:
+                        pdf_path = fut.result()
+                        ok_count += 1
+                        print(f"Downloaded id={it['id']}: {it['t']} — {it['a']} -> {pdf_path}", flush=True)
+                    except Exception as e:
+                        fail_count += 1
+                        if args.skip_failed:
+                            print(f"[warn] Skipping id={it['id']} ({it['t']}): {e}", file=sys.stderr, flush=True)
+                        else:
+                            raise
+            print(f"[fetch] Done: {ok_count}/{len(requested)} ready, {fail_count} failed", flush=True)
+            if ok_count == 0:
+                raise SystemExit(1)
+        else:
+            ok_count = 0
+            for item in requested:
+                try:
+                    pdf_path = download_item(item)
+                except Exception as e:
+                    if args.skip_failed:
+                        print(f"[warn] Skipping id={item['id']} ({item['t']}): {e}", file=sys.stderr, flush=True)
+                        continue
+                    raise
+                ok_count += 1
+                print(f"Downloaded id={item['id']}: {item['t']} — {item['a']} -> {pdf_path}", flush=True)
+                if args.ingest:
+                    cmd = build_ingest_command(
+                        item,
+                        pdf_path,
+                        backend=args.backend,
+                        custom_weights=args.custom_weights,
+                        stock=args.stock,
+                        tab=args.tab,
+                        detect_bowing=args.detect_bowing,
+                    )
+                    subprocess.run(cmd, check=True)
+            if ok_count == 0 and requested:
+                raise SystemExit(1)
     else:
         print(f"Catalog loaded: {len(items)} kuis across {len(catalog.get('collections', []))} collections.")
         print("Use --search '<query>' or --ids <id1> <id2> ...")

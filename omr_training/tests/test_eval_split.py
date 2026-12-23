@@ -119,7 +119,7 @@ class TestGoldNormalization(unittest.TestCase):
     def test_inherited_meters(self):
         self.assertEqual(self.meters["qosalqa_homr_sys_02"], "5/8")  # from the full-score gold
         self.assertEqual(self.meters["qosalqa_homr_sys_14"], "3/8")
-        self.assertEqual(self.meters["aman_bol_sheshem_aman_bol_kuy_sys_03"], "6/8")  # chained through sys_02
+        self.assertEqual(self.meters["aman_bol_sheshem_aman_bol_kuy_sys_03"], "8/8")  # chained through sys_02 from audited sys_01
         self.assertIsNone(self.meters["aman_bol_sheshem_aman_bol_kuy_sys_08"])  # previous systems missing
 
     def test_normalize_inserts_time_after_key(self):
