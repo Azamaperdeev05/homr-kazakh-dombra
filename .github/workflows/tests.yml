@@ -1,0 +1,29 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Pipeline unit tests (homr pinned in omr_training/homr_pin.py)
+        run: uvx --python 3.12 --from 'homr[cpu]==1.0.0' python -m unittest discover -s omr_pipeline/tests -p 'test_*.py' -v
+      - name: Leak-free split, data engine and model phase tests
+        run: uvx --python 3.12 --from 'homr[cpu]==1.0.0' --with music21 python -m unittest omr_training/tests/test_eval_split.py omr_training/tests/test_data_engine.py omr_training/tests/test_model_phase.py -v
+      - name: Pin consistency
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          sys.path.insert(0, "omr_training")
+          from homr_pin import HOMR_VERSION
+          wf = open(".github/workflows/tests.yml").read()
+          readme = open("README.md").read()
+          pins = set(re.findall(r"homr\[(?:cpu|cuda)\]==([0-9.]+)", wf + readme))
+          assert pins == {HOMR_VERSION}, f"homr pins {pins} != homr_pin.HOMR_VERSION {HOMR_VERSION}"
+          assert not re.search(r"'homr\[(?:cpu|cuda)\]'", readme), "unpinned homr in README"
+          print("homr pinned to", HOMR_VERSION)
+          PY

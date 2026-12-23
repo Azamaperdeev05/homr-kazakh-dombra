@@ -1,0 +1,484 @@
+{
+  "model": "v7_flags",
+  "secondModel": "stock_flags",
+  "items": [
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_01",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "6/8",
+      "modelTime": "8/8",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "model",
+      "comment": "модел дұрыс бірақ қағыстарын жазбаған типа астыға үстіге деген секілді "
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_02",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [
+        "Ля4 (форшлаг)"
+      ],
+      "goldTime": "6/8",
+      "modelTime": "4/4",
+      "secondModel": "басқаша",
+      "precheck": "Сканда бұл тактіде 2 форшлаг бар; эталонда форшлаг жоқ, модель біреуін тапқан.",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_02",
+      "bar": 4,
+      "goldOnly": [],
+      "modelOnly": [
+        "Ля4 (форшлаг)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "басқаша",
+      "precheck": "Сканда бұл тактіде 2 форшлаг бар; эталонда форшлаг жоқ, модель біреуін тапқан.",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_03",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "6/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_03",
+      "bar": 3,
+      "goldOnly": [],
+      "modelOnly": [
+        "До5 (форшлаг)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда форшлаг бар; эталонда жоқ.",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_03",
+      "bar": 4,
+      "goldOnly": [],
+      "modelOnly": [
+        "До5 (форшлаг)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда форшлаг бар; эталонда жоқ.",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_08",
+      "bar": 3,
+      "goldOnly": [],
+      "modelOnly": [
+        "До5 (форшлаг)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда форшлаг бар; эталонда жоқ.",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_08",
+      "bar": 4,
+      "goldOnly": [
+        "До5 (8-лік)",
+        "Соль4 (8-лік)",
+        "Ре5 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми5 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми5 (8-лік)",
+        "До5 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ре5 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Ре4 (8-лік)",
+        "До5 (8-лік)",
+        "Соль4 (8-лік)"
+      ],
+      "modelOnly": [
+        "До5 (форшлаг)",
+        "Соль4 (форшлаг)",
+        "Ля4 (8-лік)",
+        "Ре5 (8-лік)",
+        "Ми5 (8-лік)",
+        "Ля4 (4-тік)",
+        "Ми5 (4-тік)"
+      ],
+      "goldTime": "11/8",
+      "modelTime": "11/8",
+      "secondModel": "басқаша",
+      "precheck": "11/8 такт, форшлагтар мен екпіндер бар: ырғақ қайсысында дұрыс екенін музыкант тексеруі керек.",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_09",
+      "bar": 2,
+      "goldOnly": [
+        "Ля4 (8-лік)"
+      ],
+      "modelOnly": [
+        "Си4 (8-лік)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "басқаша",
+      "precheck": "",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_09",
+      "bar": 3,
+      "goldOnly": [],
+      "modelOnly": [
+        "Си4 (форшлаг)",
+        "Си♭4 (форшлаг)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда 2 форшлаг бар; эталонда жоқ.",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_10",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "3/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_10",
+      "bar": 3,
+      "goldOnly": [
+        "Ля4 (8-лік)"
+      ],
+      "modelOnly": [
+        "Си4 (форшлаг)",
+        "Си4 (8-лік)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "басқаша",
+      "precheck": "Сканда 2 форшлаг бар; эталонда жоқ.",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_11",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "3/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_12",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "3/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_13",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "3/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_14",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "3/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_15",
+      "bar": 2,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "8/8",
+      "modelTime": "3/8",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "model",
+      "comment": "тек екінші такте 3 астында 8 деген дұрыс емес дұрысы 8 астында 8 болады сандары \n"
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_20",
+      "bar": 4,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": null,
+      "modelTime": "6/8",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_23",
+      "bar": 1,
+      "goldOnly": [
+        "Си4 (8-лік)",
+        "Си4 (8-лік)",
+        "Ре5 (8-лік)",
+        "Ре5 (8-лік)"
+      ],
+      "modelOnly": [
+        "Си♭4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Ми5 (8-лік)",
+        "Ми5 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Ре4 (8-лік)",
+        "До5 (8-лік)",
+        "Соль4 (8-лік)"
+      ],
+      "goldTime": null,
+      "modelTime": "11/8",
+      "secondModel": "модельмен бірдей",
+      "precheck": "Кілтте бемоль бар, бекар белгісі жоқ: Си♭ дұрыс сияқты (эталонда Си). Сканда 11/8 осы тактіде тұр.",
+      "verdict": "model",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_23",
+      "bar": 2,
+      "goldOnly": [
+        "Си♭4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "До5 (8-лік)",
+        "Соль4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми5 (8-лік)",
+        "Ми5 (8-лік)",
+        "До5 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ре5 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Ре4 (8-лік)",
+        "До5 (8-лік)",
+        "Соль4 (8-лік)"
+      ],
+      "modelOnly": [
+        "Ля4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Фа4 (8-лік)",
+        "Соль4 (8-лік)",
+        "До5 (8-лік)",
+        "Соль4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Фа4 (8-лік)"
+      ],
+      "goldTime": "11/8",
+      "modelTime": "3/8",
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда бұл тактіде 8/8 тұр. Эталонда 11/8 (өлшемдер бір тактіге жылжыған), модель 8-ді 3 деп оқып 3/8 жазған: өлшемде екеуі де қате сияқты, ноталарда модель сканға жақын.",
+      "verdict": "both_wrong",
+      "comment": "астыға қарап, бірде үстіге қарап тұр, қателер бар сол жағынан "
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_23",
+      "bar": 3,
+      "goldOnly": [
+        "Си♭4 (8-лік)",
+        "Фа4 (8-лік)",
+        "Ре5 (8-лік)",
+        "Соль4 (8-лік)",
+        "До5 (8-лік)",
+        "Соль4 (8-лік)",
+        "Си♭4 (8-лік)",
+        "Фа4 (8-лік)"
+      ],
+      "modelOnly": [
+        "Ля4 (8-лік)",
+        "Ми4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми4 (8-лік)"
+      ],
+      "goldTime": "3/8",
+      "modelTime": null,
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда жоғарғы ноталар Ля4, төменгілері Ре4/Ми4: модель дұрыс сияқты, эталон бір сатыға жоғары жылжыған.",
+      "verdict": "both_wrong",
+      "comment": "астыға қарап, бірде үстіге қарап тұр, қателер бар сол жағынан "
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_23",
+      "bar": 4,
+      "goldOnly": [
+        "Ля4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ре4 (8-лік)",
+        "Ля4 (8-лік)",
+        "Ми4 (8-лік)"
+      ],
+      "modelOnly": [],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "басқаша",
+      "precheck": "Сканда бұл жолда 3 такт қана көрінеді, ал эталонда 4 такт: эталон көрші жүйемен араласып, бір тактіге жылжыған сияқты.",
+      "verdict": "both_wrong",
+      "comment": "астыға қарап, бірде үстіге қарап тұр, қателер бар сол жағынан "
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_24",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "3/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "aman_bol_sheshem_aman_bol_kuy_sys_25",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "3/8",
+      "modelTime": "4/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "qosalqa_homr_sys_06",
+      "bar": 1,
+      "goldOnly": [],
+      "modelOnly": [],
+      "goldTime": "5/8",
+      "modelTime": "2/4",
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда бұл тактіде бір 4-тік пен үш 8-лік бар (5/8 толады): эталонның 5/8-і дұрыс сияқты, модель өлшемді қате есептеген (2/4).",
+      "verdict": "gold",
+      "comment": ""
+    },
+    {
+      "sampleId": "qosalqa_homr_sys_06",
+      "bar": 3,
+      "goldOnly": [
+        "Си4 (16-лық)",
+        "Соль4 (16-лық)",
+        "Си4 (16-лық)",
+        "Соль4 (16-лық)",
+        "Си4 (16-лық)",
+        "Соль4 (16-лық)",
+        "Си4 (8-лік)",
+        "Соль4 (8-лік)",
+        "Ре5 (16-лық)",
+        "Соль4 (16-лық)",
+        "До5 (16-лық)",
+        "Соль4 (16-лық)",
+        "До5 (16-лық)",
+        "До5 (16-лық)",
+        "Соль4 (16-лық)",
+        "Ре5 (16-лық)",
+        "Соль4 (16-лық)"
+      ],
+      "modelOnly": [
+        "Си4 (16-лық триоль)",
+        "Соль4 (16-лық триоль)",
+        "Си4 (16-лық триоль)",
+        "Соль4 (16-лық триоль)",
+        "Си4 (16-лық триоль)",
+        "Соль4 (16-лық триоль)",
+        "Си4 (8-лік)",
+        "Соль4 (8-лік)",
+        "Ре5 (16-лық)",
+        "Соль4 (16-лық)",
+        "До5 (16-лық триоль)",
+        "Соль4 (16-лық триоль)",
+        "До5 (16-лық триоль)",
+        "Соль4 (16-лық триоль)",
+        "До5 (16-лық триоль)",
+        "Соль4 (16-лық триоль)",
+        "Ре5 (16-лық)"
+      ],
+      "goldTime": null,
+      "modelTime": null,
+      "secondModel": "модельмен бірдей",
+      "precheck": "Сканда топтардың үстінде \"3\" (триоль) белгісі тұр: модельдің 16-лық триолі дұрыс сияқты, эталонда жай 16-лық жазылған. Ескерту: 4-тактідегі бірінші топта да \"3\" бар, онда триольді эталон да, модель де жіберген (бұл тізімге кірмейді, себебі екеуі бірдей).",
+      "verdict": "gold",
+      "comment": ""
+    }
+  ],
+  "updatedAt": "2026-12-19T01:16:10"
+}

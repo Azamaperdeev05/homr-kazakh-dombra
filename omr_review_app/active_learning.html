@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Белсенді оқыту — v7 мен Stock қайшылықтары</title>
+  <style>
+    :root {
+      --desk: #ECEEF0; --surface: #F7F8F9; --paper: #FFFFFF; --ink: #111827; --muted: #525B68;
+      --line: #D5DAE0; --line-strong: #B8C0CA;
+      --ok: #15803D; --ok-bg: #DCFCE7; --ok-border: #86EFAC;
+      --err: #B91C1C; --err-bg: #FEE2E2; --err-border: #FCA5A5;
+      --check: #B45309; --check-bg: #FEF3C7; --check-border: #FCD34D;
+      --play: #1D4ED8; --play-bg: #DBEAFE; --play-border: #93C5FD;
+      --purple: #6D28D9; --purple-bg: #EDE9FE; --purple-border: #C4B5FD;
+      --radius: 8px;
+      --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--desk); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.45; }
+    header {
+      position: sticky; top: 0; z-index: 20; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+      padding: 10px 20px; background: var(--paper); border-bottom: 1px solid var(--line);
+    }
+    header h1 { font-size: 17px; margin: 0; white-space: nowrap; }
+    header nav { display: flex; gap: 10px; align-items: center; }
+    header nav a { color: var(--play); text-decoration: none; font-size: 14px; font-weight: 500; }
+    header nav a:hover { text-decoration: underline; }
+    .progress { flex: 1; min-width: 120px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+    .progress > div { height: 100%; background: var(--ok); width: 0; transition: width .2s; }
+    .counter { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; white-space: nowrap; }
+    .filter { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); }
+    .btn-export {
+      font: inherit; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+      background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border);
+    }
+    .btn-export:hover { background: #BBF7D0; border-color: var(--ok); }
+    .btn-export:disabled { opacity: 0.55; cursor: not-allowed; }
+    .save { font-size: 13px; color: var(--muted); min-width: 96px; text-align: right; }
+    .save.err { color: var(--err); }
+    main { max-width: 1140px; margin: 0 auto; padding: 18px 20px 60px; }
+    .help {
+      background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 12px 16px; margin-bottom: 14px; color: var(--muted); font-size: 14px;
+    }
+    .help b { color: var(--ink); }
+    .summary-strip {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px;
+    }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+      font-size: 13px; font-weight: 500; border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+      cursor: pointer;
+    }
+    .chip.active { background: var(--play-bg); border-color: var(--play); color: var(--play); }
+    .chip .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
+    .chip.active .cnt { color: var(--play); }
+    .toast {
+      display: none; padding: 10px 14px; border-radius: var(--radius); margin-bottom: 14px; font-size: 14px;
+      border: 1px solid var(--ok-border); background: var(--ok-bg); color: var(--ok); font-weight: 500;
+    }
+    .toast.err { border-color: var(--err-border); background: var(--err-bg); color: var(--err); }
+    .toast.show { display: block; }
+    .card {
+      background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius);
+      margin-bottom: 20px; overflow: hidden;
+    }
+    .card.done { border-color: var(--line-strong); }
+    .card.active { outline: 2px solid var(--play); outline-offset: -1px; }
+    .card-head {
+      display: flex; justify-content: space-between; gap: 10px; padding: 12px 16px;
+      border-bottom: 1px solid var(--line); align-items: center; flex-wrap: wrap;
+    }
+    .card-title { display: flex; flex-direction: column; gap: 2px; }
+    .card-title h2 { font-size: 16px; margin: 0; }
+    .card-title .meta { font-size: 13px; color: var(--muted); }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .badge.dynamics { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+    .badge.tuplet { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-border); }
+    .badge.grace { background: var(--check-bg); color: var(--check); border-color: var(--check-border); }
+    .badge.meter { background: var(--play-bg); color: var(--play); border-color: var(--play-border); }
+    .badge.double_stop { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+    .badge.collapse_rescue { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+    .badge.beat_fix, .badge.general { background: var(--surface); color: var(--muted); border-color: var(--line); }
+    .badge.dist { background: var(--surface); color: var(--ink); border-color: var(--line-strong); font-family: ui-monospace, Menlo, monospace; }
+    .imgs { padding: 8px 16px; }
+    .imgs figure { margin: 8px 0; }
+    .imgs figcaption {
+      display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 4px;
+    }
+    .imgs figcaption .ok-pill { color: var(--ok); font-weight: 600; }
+    .imgs figcaption .warn-pill { color: var(--check); font-weight: 600; }
+    .imgs img { max-width: 100%; display: block; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+    .diff-table {
+      width: 100%; border-collapse: collapse; font-size: 13.5px; border-top: 1px solid var(--line);
+    }
+    .diff-table th, .diff-table td {
+      text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: top;
+    }
+    .diff-table th { background: var(--surface); color: var(--muted); font-weight: 600; font-size: 12.5px; }
+    .tag { display: inline-block; padding: 1px 7px; margin: 1px 3px 1px 0; border-radius: 10px; font-size: 12.5px; }
+    .tag.v7 { background: var(--play-bg); color: var(--play); }
+    .tag.st { background: var(--check-bg); color: var(--check); }
+    .bar-pick { display: inline-flex; gap: 4px; }
+    .bar-pick button {
+      font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 5px; cursor: pointer;
+      border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+    }
+    .bar-pick button.on[data-t="v7"] { background: var(--play-bg); border-color: var(--play); color: var(--play); font-weight: 600; }
+    .bar-pick button.on[data-t="stock"] { background: var(--check-bg); border-color: var(--check); color: var(--check); font-weight: 600; }
+    .verdict {
+      display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); align-items: center;
+    }
+    .verdict button {
+      font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 6px; cursor: pointer;
+      border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+    }
+    .verdict button:hover:not(:disabled) { border-color: var(--ink); }
+    .verdict button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .verdict button.on[data-v="v7"] { background: var(--play-bg); border-color: var(--play); color: var(--play); font-weight: 600; }
+    .verdict button.on[data-v="stock"] { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+    .verdict button.on[data-v="mixed"] { background: var(--purple-bg); border-color: var(--purple); color: var(--purple); font-weight: 600; }
+    .verdict button.on[data-v="both_wrong"] { background: var(--err-bg); border-color: var(--err); color: var(--err); font-weight: 600; }
+    .verdict button.on[data-v="skip"] { background: var(--surface); border-color: var(--muted); color: var(--muted); font-weight: 600; }
+    .verdict kbd { font-size: 11px; color: var(--muted); margin-left: 4px; }
+    textarea {
+      display: block; width: calc(100% - 32px); margin: 0 16px 14px; min-height: 44px;
+      font: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 6px; resize: vertical;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Белсенді оқыту (Active Learning)</h1>
+    <nav>
+      <a href="/">Тексеру үстелі</a>
+      <a href="/audit">Эталон аудиті</a>
+    </nav>
+    <div class="progress" title="Шешім берілген жолдар"><div id="prog"></div></div>
+    <span class="counter" id="counter">0 / 0</span>
+    <select class="filter" id="statusFilter" aria-label="Күй сүзгісі">
+      <option value="all">Барлығы</option>
+      <option value="todo">Шешімсіздер</option>
+      <option value="done">Шешім берілгендер</option>
+      <option value="exportable">Экспортқа дайын (v7/Stock/Аралас)</option>
+    </select>
+    <button type="button" class="btn-export" id="btnExport" title="Бекітілген жолдарды dombra_dataset/ оқыту датасетіне сақтау">
+      Эталонға экспорттау (<span id="exportCount">0</span>)
+    </button>
+    <span class="save" id="save"></span>
+  </header>
+
+  <main>
+    <div class="help">
+      Мұнда <b>homr_dombra_v7</b> және базалық <b>stock homr</b> модельдері бір-бірімен келіспеген ең маңызды күй жолдары жиналған
+      (динамика белгілері <b>ff/f/p</b>, триольдер, форшлагтар, күрделі өлшемдер, қос ішек).
+      Түпнұсқа сканға қарап дұрыс нұсқаны таңдаңыз: <b>v7 дұрыс</b>, <b>Stock дұрыс</b> немесе тактілер саны бірдей болса
+      әр тактіге жеке таңдап <b>Аралас</b> нұсқасын құрастырыңыз.
+      Бекітілген жолдар <b>Эталонға экспорттау</b> арқылы <code>dombra_dataset/</code> ішіне (сынақ күйлерін араластырмай) сақталады.
+      Пернелер: <b>1–5</b> шешім, <b>J / K</b> келесі/алдыңғы жол.
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+    <div id="catStrip" class="summary-strip"></div>
+    <div id="list"></div>
+  </main>
+
+<script>
+const VERDICTS = [
+  ["v7", "v7 дұрыс"],
+  ["stock", "Stock дұрыс"],
+  ["mixed", "Аралас (такт бойынша)"],
+  ["both_wrong", "Екеуі де қате"],
+  ["skip", "Өткізу"],
+];
+const CAT_LABELS = {
+  all: "Барлығы",
+  dynamics: "Динамика",
+  tuplet: "Триоль",
+  grace: "Форшлаг",
+  meter: "Өлшем",
+  double_stop: "Қос ішек",
+  collapse_rescue: "Құлауды құтқару",
+  beat_fix: "Такт түзету",
+  general: "Айырмашылық",
+};
+
+let data = null;
+let activeCat = "all";
+let activeIdx = 0;
+let saveTimer = null;
+const pending = new Map();
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function showToast(msg, isErr = false) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.toggle("err", !!isErr);
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 6000);
+}
+
+function renderCatChips() {
+  const items = data.items || [];
+  const counts = { all: items.length };
+  for (const it of items) {
+    for (const c of (it.categories || [])) counts[c] = (counts[c] || 0) + 1;
+  }
+  const order = ["all", "dynamics", "tuplet", "grace", "meter", "double_stop", "collapse_rescue", "beat_fix", "general"];
+  $("catStrip").innerHTML = order
+    .filter(c => c === "all" || counts[c])
+    .map(c => `<button type="button" class="chip${activeCat === c ? " active" : ""}" data-cat="${c}">
+      <span>${esc(CAT_LABELS[c] || c)}</span>
+      <span class="cnt">${counts[c] || 0}</span>
+    </button>`)
+    .join("");
+}
+
+function barStatusText(feat) {
+  if (!feat) return "";
+  const exact = feat.exactBars ?? 0;
+  const total = feat.measureCount ?? 0;
+  const cls = exact === total && total > 0 ? "ok-pill" : "warn-pill";
+  const dyn = (feat.dynamics && feat.dynamics.length) ? ` | динамика: ${feat.dynamics.join(", ")}` : "";
+  return `<span class="${cls}">такті дәлдігі: ${exact}/${total}${esc(dyn)}</span>`;
+}
+
+function renderDiffTable(it, idx) {
+  const diffs = it.barDiffs || [];
+  if (!diffs.length) return "";
+  const sameBars = !!it.sameBarCount;
+  const barChoices = it.barChoices || {};
+  const rows = diffs.map(d => {
+    const v7Tags = (d.v7Only || []).length
+      ? d.v7Only.map(t => `<span class="tag v7">${esc(t)}</span>`).join("")
+      : "<span style='color:var(--muted)'>жоқ</span>";
+    const stTags = (d.stockOnly || []).length
+      ? d.stockOnly.map(t => `<span class="tag st">${esc(t)}</span>`).join("")
+      : "<span style='color:var(--muted)'>жоқ</span>";
+    const timeTxt = (d.v7Time !== d.stockTime)
+      ? `<div style="font-size:12px;color:var(--muted);margin-top:3px">Өлшем: v7 ${esc(d.v7Time || "—")} / stock ${esc(d.stockTime || "—")}</div>`
+      : "";
+    const curPick = barChoices[String(d.bar)] || (it.verdict === "stock" ? "stock" : (it.verdict === "v7" ? "v7" : ""));
+    const picker = sameBars
+      ? `<div class="bar-pick">
+           <button type="button" data-bar="${d.bar}" data-t="v7" class="${curPick === "v7" ? "on" : ""}">v7</button>
+           <button type="button" data-bar="${d.bar}" data-t="stock" class="${curPick === "stock" ? "on" : ""}">Stock</button>
+         </div>`
+      : "<span style='color:var(--muted);font-size:12px'>такт саны бөлек</span>";
+    return `<tr>
+      <td><b>${d.bar}-такт</b>${timeTxt}</td>
+      <td>${v7Tags}</td>
+      <td>${stTags}</td>
+      <td>${picker}</td>
+    </tr>`;
+  }).join("");
+  return `<table class="diff-table">
+    <thead><tr><th style="width:120px">Такт</th><th>Тек v7-де</th><th>Тек Stock-та</th><th style="width:130px">Такт таңдау</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function render() {
+  const items = data.items || [];
+  const sf = $("statusFilter").value;
+  renderCatChips();
+
+  const html = items.map((it, i) => {
+    if (activeCat !== "all" && !(it.categories || []).includes(activeCat)) return "";
+    if (sf === "todo" && it.verdict) return "";
+    if (sf === "done" && !it.verdict) return "";
+    if (sf === "exportable" && !["v7", "stock", "mixed"].includes(it.verdict)) return "";
+
+    const catBadges = (it.categories || [])
+      .map(c => `<span class="badge ${esc(c)}">${esc(CAT_LABELS[c] || c)}</span>`).join("");
+    const distPct = Math.round((it.teacherDisagreement || 0) * 100);
+    const metaParts = [it.composer, it.collection, `бет ${it.page}, жол ${it.system}`].filter(Boolean);
+
+    const buttons = VERDICTS.map(([v, lbl], k) => {
+      const disabled = (v === "mixed" && !it.sameBarCount) ? " disabled" : "";
+      const on = it.verdict === v ? " on" : "";
+      return `<button type="button" data-v="${v}" class="${on}"${disabled}>${lbl}<kbd>${k + 1}</kbd></button>`;
+    }).join("");
+
+    return `<section class="card${it.verdict ? " done" : ""}" data-i="${i}" id="c${i}">
+      <div class="card-head">
+        <div class="card-title">
+          <h2>${i + 1}. ${esc(it.title || it.kuiId)}</h2>
+          <span class="meta">${esc(metaParts.join(" · "))} · <code>${esc(it.sampleId)}</code></span>
+        </div>
+        <div class="badges">
+          ${catBadges}
+          <span class="badge dist" title="v7 пен Stock арасындағы айырмашылық">айырм. ${distPct}%</span>
+        </div>
+      </div>
+      <div class="imgs">
+        <figure>
+          <figcaption><span>Түпнұсқа скан</span></figcaption>
+          <img loading="lazy" src="/al-img/${encodeURIComponent(it.scanRelPath.split('/').pop())}" alt="скан">
+        </figure>
+        <figure>
+          <figcaption><span>Модель v7</span>${barStatusText(it.v7Features)}</figcaption>
+          <img loading="lazy" src="/al-img/${encodeURIComponent(it.v7ImgRelPath.split('/').pop())}" alt="v7">
+        </figure>
+        <figure>
+          <figcaption><span>Базалық Stock</span>${barStatusText(it.stockFeatures)}</figcaption>
+          <img loading="lazy" src="/al-img/${encodeURIComponent(it.stockImgRelPath.split('/').pop())}" alt="stock">
+        </figure>
+      </div>
+      ${renderDiffTable(it, i)}
+      <div class="verdict">${buttons}</div>
+      <textarea placeholder="Түсініктеме (міндетті емес): мысалы, 2-тактіде форшлаг бар немесе ff динамикасы бар">${esc(it.comment)}</textarea>
+    </section>`;
+  }).join("");
+
+  $("list").innerHTML = html || "<p style='color:var(--muted)'>Бұл сүзгі бойынша жол табылмады.</p>";
+  updateProgress();
+  markActive();
+}
+
+function updateProgress() {
+  const items = data.items || [];
+  const n = items.length;
+  const done = items.filter(it => it.verdict).length;
+  const exportable = items.filter(it => ["v7", "stock", "mixed"].includes(it.verdict)).length;
+  $("counter").textContent = `${done} / ${n}`;
+  $("prog").style.width = (n ? 100 * done / n : 0) + "%";
+  $("exportCount").textContent = String(exportable);
+}
+
+function queueSave(it) {
+  pending.set(it.sampleId, {
+    sampleId: it.sampleId,
+    verdict: it.verdict || "",
+    barChoices: it.barChoices || {},
+    comment: it.comment || "",
+  });
+  $("save").textContent = "Сақталуда...";
+  $("save").classList.remove("err");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 450);
+}
+
+async function flush() {
+  if (!pending.size) return;
+  const items = [...pending.values()];
+  pending.clear();
+  try {
+    const r = await fetch("/api/active-learning", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    $("save").textContent = "Сақталды";
+  } catch (e) {
+    items.forEach(u => pending.set(u.sampleId, u));
+    $("save").textContent = "Сақталмады, қайталанады";
+    $("save").classList.add("err");
+    saveTimer = setTimeout(flush, 3000);
+  }
+}
+
+function setVerdict(i, v) {
+  const it = data.items[i];
+  if (!it) return;
+  if (v === "mixed" && !it.sameBarCount) return;
+  it.verdict = it.verdict === v ? "" : v;
+  const card = $("c" + i);
+  if (card) {
+    card.querySelectorAll(".verdict button").forEach(b => b.classList.toggle("on", b.dataset.v === it.verdict));
+    card.classList.toggle("done", !!it.verdict);
+  }
+  updateProgress();
+  queueSave(it);
+}
+
+function setBarChoice(i, barNo, teacher) {
+  const it = data.items[i];
+  if (!it || !it.sameBarCount) return;
+  it.barChoices = it.barChoices || {};
+  it.barChoices[String(barNo)] = teacher;
+  it.verdict = "mixed";
+  const card = $("c" + i);
+  if (card) {
+    card.querySelectorAll(`.bar-pick button[data-bar="${barNo}"]`).forEach(b => {
+      b.classList.toggle("on", b.dataset.t === teacher);
+    });
+    card.querySelectorAll(".verdict button").forEach(b => b.classList.toggle("on", b.dataset.v === "mixed"));
+    card.classList.add("done");
+  }
+  updateProgress();
+  queueSave(it);
+}
+
+function visibleCards() { return [...document.querySelectorAll(".card")]; }
+function markActive() {
+  visibleCards().forEach(c => c.classList.toggle("active", +c.dataset.i === activeIdx));
+}
+function move(step) {
+  const cards = visibleCards();
+  if (!cards.length) return;
+  let pos = cards.findIndex(c => +c.dataset.i === activeIdx);
+  pos = Math.max(0, Math.min(cards.length - 1, (pos < 0 ? 0 : pos + step)));
+  activeIdx = +cards[pos].dataset.i;
+  markActive();
+  cards[pos].scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+$("catStrip").addEventListener("click", e => {
+  const chip = e.target.closest(".chip");
+  if (!chip) return;
+  activeCat = chip.dataset.cat;
+  render();
+});
+
+$("statusFilter").addEventListener("change", render);
+
+$("list").addEventListener("click", e => {
+  const card = e.target.closest(".card");
+  if (!card) return;
+  activeIdx = +card.dataset.i;
+  markActive();
+  const barBtn = e.target.closest(".bar-pick button");
+  if (barBtn) {
+    setBarChoice(activeIdx, barBtn.dataset.bar, barBtn.dataset.t);
+    return;
+  }
+  const vBtn = e.target.closest(".verdict button");
+  if (vBtn) setVerdict(activeIdx, vBtn.dataset.v);
+});
+
+$("list").addEventListener("input", e => {
+  if (e.target.tagName !== "TEXTAREA") return;
+  const card = e.target.closest(".card");
+  if (!card) return;
+  const it = data.items[+card.dataset.i];
+  it.comment = e.target.value;
+  queueSave(it);
+});
+
+$("btnExport").addEventListener("click", async () => {
+  $("btnExport").disabled = true;
+  try {
+    await flush();
+    const r = await fetch("/api/active-learning/export", { method: "POST" });
+    const res = await r.json();
+    if (!r.ok || !res.ok) throw new Error(res.error || String(r.status));
+    showToast(
+      `dombra_dataset/ ішіне экспортталды: ${res.exportedActiveLearning} AL жол ` +
+      `(барлығы датасетте: ${res.totalDatasetSamples}, ағып кету сүзгісі бұғаттады: ${res.skippedLeak}).`
+    );
+  } catch (e) {
+    showToast(`Экспорт қатесі: ${e.message}`, true);
+  } finally {
+    $("btnExport").disabled = false;
+  }
+});
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key >= "1" && e.key <= "5") setVerdict(activeIdx, VERDICTS[+e.key - 1][0]);
+  else if (e.key === "j" || e.key === "J") move(1);
+  else if (e.key === "k" || e.key === "K") move(-1);
+});
+
+window.addEventListener("beforeunload", () => {
+  if (pending.size) {
+    navigator.sendBeacon(
+      "/api/active-learning",
+      new Blob([JSON.stringify({ items: [...pending.values()] })], { type: "application/json" })
+    );
+  }
+});
+
+fetch("/api/active-learning")
+  .then(r => r.json())
+  .then(d => {
+    data = d;
+    if (!(d.items && d.items.length)) {
+      $("list").innerHTML = "<p style='color:var(--muted)'>Белсенді оқыту кезегі бос. Алдымен Modal-да <code>--mode mine-al</code> іске қосыңыз.</p>";
+      updateProgress();
+      return;
+    }
+    render();
+  })
+  .catch(() => {
+    $("list").innerHTML = "<p style='color:var(--err)'>active_learning/queue.json жүктелмеді.</p>";
+  });
+</script>
+</body>
+</html>

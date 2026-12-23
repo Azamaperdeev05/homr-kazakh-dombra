@@ -1,0 +1,63 @@
+# Python & OS
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.DS_Store
+
+# Unrelated local Colab offload guide files
+01-Google-Colab-Offload-Guide.pdf
+02-All-Prompts-Copy-Paste.txt
+03-Google-Colab-Offload-Kit.zip
+google-colab-offload-kit/
+start_colab_chat.sh
+
+# Large generated model weights & training packs (hosted via GitHub Releases)
+models/*/*.onnx
+models/*/*.zip
+models/*/*.pth
+models/homr_dombra_v1/
+models/homr_dombra_v5_r2_single/
+models/homr_dombra_smoke/
+omr_training/build_pack_*/
+omr_training/*.zip
+
+# Private repo cache, mined real scans & local review renders
+omr_pipeline/repo_cache/
+omr_training/noisy_student_real*/
+omr_review_app/data/
+omr_output/*
+!omr_output/qosalqa_homr/
+omr_output/qosalqa_homr/*
+!omr_output/qosalqa_homr/qosalqa_homr.musicxml
+!omr_output/qosalqa_homr/qosalqa_homr_raw.musicxml
+!omr_output/qosalqa_homr/qosalqa_homr.mid
+omr_training/_train_venv/
+omr_training/_homr_src/
+models/*/trainer_ckpts/
+models/*/val_cache/
+models/*/real_val_cache/
+benchmarks/results/bench_*.log
+omr_training/_colab_*
+
+# Personal settings
+.claude/
+
+# Scans of archive books and what was read from them: the archive is private
+omr_review_app/active_learning/
+omr_review_app/check/img/
+omr_review_app/check/train_gold/
+omr_review_app/check/queue.json
+omr_review_app/check/marks.json
+omr_review_app/check_v18/
+omr_training/real_symbols/
+benchmarks/synthetic_kuis/pred/
+benchmarks/synthetic_kuis/pdf/
+benchmarks/synthetic_kuis/print/
+
+# Earlier experiments (results are in docs/HISTORY.md)
+models/homr_*/
+
+# A copy of an upstream file, only for a local comparison
+benchmarks/synthetic_kuis/upstream_staff_detection.py

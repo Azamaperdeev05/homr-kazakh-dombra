@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mula: домбыра нотасын оқитын модель</title>
+<meta name="description" content="Ескі кітаптардағы домбыра нотасының сканын MusicXML мен MIDI-ге айналдыратын модель. Тыңдап көріңіз.">
+<meta name="theme-color" content="#f3b229">
+<meta property="og:title" content="mula: домбыра нотасын оқитын модель">
+<meta property="og:description" content="Ескі кітаптағы күйді сканнан оқып, цифрлық нотаға айналдырады.">
+<meta property="og:image" content="https://azamaperdeev05.github.io/mula/site/cover.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="site/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site/fonts.css">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<header class="cover">
+  <div class="wrap">
+    <h1>mula</h1>
+    <div class="intro">
+      <p class="lead">Ескі кітаптағы домбыра нотасын сканнан оқып, ойнатуға және өңдеуге болатын цифрлық нотаға айналдырады.</p>
+      <p class="actions">
+        <a class="button" href="#qoldanu">Қолданып көру</a>
+        <a href="https://github.com/Azamaperdeev05/mula">GitHub-тағы коды</a>
+      </p>
+    </div>
+  </div>
+</header>
+
+<div class="strings" id="strings">
+  <svg aria-hidden="true" preserveAspectRatio="none"></svg>
+  <button type="button" data-string="0" aria-label="Жоғарғы ішекті шерту, соль"></button>
+  <button type="button" data-string="1" aria-label="Төменгі ішекті шерту, ре"></button>
+</div>
+
+<main>
+<section class="demo" aria-label="Тыңдап көру">
+  <div class="wrap sheet">
+    <div class="bar">
+      <button type="button" class="button play" id="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playicon" d="M5 3l12 7-12 7z"/></svg><span>Тыңдау</span></button>
+      <div class="picker" role="group" aria-label="Нота жолын таңдау">
+        <button type="button" aria-pressed="true">Екі дауыс, 5/8</button>
+        <button type="button" aria-pressed="false">Үш түрлі өлшем</button>
+        <button type="button" aria-pressed="false">Екі дауыста екі триоль</button>
+      </div>
+    </div>
+    <div class="scroller" id="scroller" tabindex="0" aria-label="Нота жолы, оңға жылжытуға болады">
+      <div class="lines">
+        <figure>
+          <figcaption>Кітаптың сканы</figcaption>
+          <img id="scan" src="site/scan-1.png" width="1800" height="340" alt="Ескі кітаптан сканерленген нота жолы">
+        </figure>
+        <figure class="reading">
+          <figcaption>mula оқығаны</figcaption>
+          <div class="score"><img id="read" src="site/read-1.svg" alt="Сол жолдың mula оқыған таза нотасы"><i id="head" hidden></i></div>
+        </figure>
+      </div>
+    </div>
+    <p class="source">Дина Нұрпейісова, «Қосалқа». Модель бұл күйді оқытуда көрген жоқ. Дыбысты бет mula оқыған нотадан өзі шығарады.</p>
+  </div>
+</section>
+
+<section class="archive">
+  <div class="wrap">
+    <h2>95 кітап, 3 259 күй</h2>
+    <div class="shelf" id="shelf" role="img" aria-label="95 бағана, әрқайсысы бір кітап. Биіктігі кітаптағы күй санын көрсетеді: 1-ден 124-ке дейін."></div>
+    <p class="note">Әр бағана бір кітап. Неғұрлым биік болса, ішінде күй соғұрлым көп.</p>
+    <p>Бұл күйлер ескі басылымдарда жатыр: қағазы сарғайған, бояуы жайылған, сызығы үзілген. Ондай нотаны іздеп табу да, компьютерде ойнату да қиын. mula осы 11 647 бетті цифрлық нотаға көшіру үшін жасалды. Бұл жұмыс енді басталады.</p>
+  </div>
+</section>
+
+<section class="accuracy">
+  <div class="wrap">
+    <h2>Қаншалықты дәл оқиды</h2>
+    <p>Модель көрмеген кітап беттерінің қиын жолдарында сынадық. Бір шаршы бір тактіге немесе бір форшлагқа тең.</p>
+    <div class="tests" id="tests"></div>
+    <p>Біз тексергендердің ішінде домбыра нотасын ең дәл оқитын модель осы. Audiveris пен Copisteria сияқты бағдарламаларды домбыра нотасында әлі сынаған жоқпыз.</p>
+    <p>Әлсіз жері қолжазба мен қағыс белгілері: <b>П</b> мен <b>V</b> кейде көрші нотаға түсіп қалады. Сынақтың дұрыс жауабын жасанды интеллект көмекшісі сканға қарап жазды, музыкант әлі растаған жоқ.</p>
+    <p><a href="https://github.com/Azamaperdeev05/mula/blob/main/benchmarks/BENCHMARK_REPORT.md">Барлық сынақ пен сандар</a></p>
+  </div>
+</section>
+
+<section class="use" id="qoldanu">
+  <div class="wrap">
+    <h2>Өз PDF-іңізді оқыту</h2>
+    <p>Компьютерде <a href="https://docs.astral.sh/uv/">uv</a> мен Poppler орнатылған болуы керек. Командаларды терминалда ретімен орындаңыз.</p>
+    <ol>
+      <li><h3>Модельді жүктеп алу</h3><pre><code>git clone https://github.com/Azamaperdeev05/mula
+cd mula
+python3 omr_training/download_weights.py</code></pre></li>
+      <li><h3>PDF-ті оқыту</h3><pre><code>uvx --python 3.12 --with music21 --with opencv-python-headless --with pillow --with numpy python omr_pipeline/ingest_kui.py "/path/to/kui.pdf"</code></pre><p>Mac-та бір бет жарты минуттай оқылады. MusicXML мен MIDI <code>omr_output</code> бумасына түседі.</p></li>
+      <li><h3>Сканмен салыстырып тексеру</h3><pre><code>./start_omr_review.sh</code></pre><p>Браузерде скан мен нота қатар ашылады, әр жолды тыңдап көруге болады.</p></li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><a href="https://github.com/Azamaperdeev05/mula/releases/tag/mula">Модельді жүктеу</a> <a href="https://github.com/Azamaperdeev05/mula/blob/main/docs/HISTORY.md">Қалай жасалды</a> <a href="https://github.com/Azamaperdeev05/mula/blob/main/LICENSE_WEIGHTS.md">Лицензия мен авторлар</a></p>
+    <p>Модель салмағы CC BY-SA 4.0 лицензиясымен таралады.</p>
+  </div>
+</footer>
+<script src="site/app.js"></script>
+</body>
+</html>

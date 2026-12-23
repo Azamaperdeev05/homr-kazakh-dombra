@@ -1,0 +1,74 @@
+{
+  "mula": {
+    "overall": 13.92,
+    "median": 10.43,
+    "byMode": {
+      "clefs_atlas": 20.56,
+      "dense_complex": 14.23,
+      "dombra_atlas": 8.23,
+      "kui_idioms": 3.71,
+      "symbol_atlas": 24.0
+    },
+    "byFamily": {
+      "aged_book": 9.02,
+      "handwriting": 12.55,
+      "phone_photo": 15.43,
+      "soviet_scan": 15.29
+    },
+    "n": 72
+  },
+  "v17": {
+    "overall": 10.0,
+    "median": 5.26,
+    "byMode": {
+      "clefs_atlas": 14.19,
+      "dense_complex": 11.54,
+      "dombra_atlas": 5.61,
+      "kui_idioms": 2.59,
+      "symbol_atlas": 16.93
+    },
+    "byFamily": {
+      "aged_book": 5.93,
+      "handwriting": 6.98,
+      "phone_photo": 10.97,
+      "soviet_scan": 11.61
+    },
+    "n": 72
+  },
+  "v17m40": {
+    "overall": 12.21,
+    "median": 7.55,
+    "byMode": {
+      "clefs_atlas": 18.2,
+      "dense_complex": 11.92,
+      "dombra_atlas": 7.08,
+      "kui_idioms": 3.09,
+      "symbol_atlas": 21.77
+    },
+    "byFamily": {
+      "aged_book": 7.65,
+      "handwriting": 9.93,
+      "phone_photo": 14.11,
+      "soviet_scan": 13.59
+    },
+    "n": 72
+  },
+  "v17m55": {
+    "overall": 11.33,
+    "median": 6.76,
+    "byMode": {
+      "clefs_atlas": 16.55,
+      "dense_complex": 11.53,
+      "dombra_atlas": 5.99,
+      "kui_idioms": 2.58,
+      "symbol_atlas": 21.03
+    },
+    "byFamily": {
+      "aged_book": 6.87,
+      "handwriting": 9.49,
+      "phone_photo": 13.04,
+      "soviet_scan": 12.64
+    },
+    "n": 72
+  }
+}

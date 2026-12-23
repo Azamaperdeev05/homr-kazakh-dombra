@@ -1,0 +1,182 @@
+[
+  {
+    "id": "stress_001_harsh_1bit_inkbleed",
+    "profile": "harsh_1bit_inkbleed",
+    "image": "images/stress_001_harsh_1bit_inkbleed.png",
+    "musicxml": "musicxml/stress_001_harsh_1bit_inkbleed.musicxml"
+  },
+  {
+    "id": "stress_002_harsh_1bit_inkbleed",
+    "profile": "harsh_1bit_inkbleed",
+    "image": "images/stress_002_harsh_1bit_inkbleed.png",
+    "musicxml": "musicxml/stress_002_harsh_1bit_inkbleed.musicxml"
+  },
+  {
+    "id": "stress_003_harsh_1bit_inkbleed",
+    "profile": "harsh_1bit_inkbleed",
+    "image": "images/stress_003_harsh_1bit_inkbleed.png",
+    "musicxml": "musicxml/stress_003_harsh_1bit_inkbleed.musicxml"
+  },
+  {
+    "id": "stress_004_harsh_1bit_inkbleed",
+    "profile": "harsh_1bit_inkbleed",
+    "image": "images/stress_004_harsh_1bit_inkbleed.png",
+    "musicxml": "musicxml/stress_004_harsh_1bit_inkbleed.musicxml"
+  },
+  {
+    "id": "stress_005_harsh_1bit_inkbleed",
+    "profile": "harsh_1bit_inkbleed",
+    "image": "images/stress_005_harsh_1bit_inkbleed.png",
+    "musicxml": "musicxml/stress_005_harsh_1bit_inkbleed.musicxml"
+  },
+  {
+    "id": "stress_006_broken_toner_faded",
+    "profile": "broken_toner_faded",
+    "image": "images/stress_006_broken_toner_faded.png",
+    "musicxml": "musicxml/stress_006_broken_toner_faded.musicxml"
+  },
+  {
+    "id": "stress_007_broken_toner_faded",
+    "profile": "broken_toner_faded",
+    "image": "images/stress_007_broken_toner_faded.png",
+    "musicxml": "musicxml/stress_007_broken_toner_faded.musicxml"
+  },
+  {
+    "id": "stress_008_broken_toner_faded",
+    "profile": "broken_toner_faded",
+    "image": "images/stress_008_broken_toner_faded.png",
+    "musicxml": "musicxml/stress_008_broken_toner_faded.musicxml"
+  },
+  {
+    "id": "stress_009_broken_toner_faded",
+    "profile": "broken_toner_faded",
+    "image": "images/stress_009_broken_toner_faded.png",
+    "musicxml": "musicxml/stress_009_broken_toner_faded.musicxml"
+  },
+  {
+    "id": "stress_010_broken_toner_faded",
+    "profile": "broken_toner_faded",
+    "image": "images/stress_010_broken_toner_faded.png",
+    "musicxml": "musicxml/stress_010_broken_toner_faded.musicxml"
+  },
+  {
+    "id": "stress_011_low_res_photocopy",
+    "profile": "low_res_photocopy",
+    "image": "images/stress_011_low_res_photocopy.png",
+    "musicxml": "musicxml/stress_011_low_res_photocopy.musicxml"
+  },
+  {
+    "id": "stress_012_low_res_photocopy",
+    "profile": "low_res_photocopy",
+    "image": "images/stress_012_low_res_photocopy.png",
+    "musicxml": "musicxml/stress_012_low_res_photocopy.musicxml"
+  },
+  {
+    "id": "stress_013_low_res_photocopy",
+    "profile": "low_res_photocopy",
+    "image": "images/stress_013_low_res_photocopy.png",
+    "musicxml": "musicxml/stress_013_low_res_photocopy.musicxml"
+  },
+  {
+    "id": "stress_014_low_res_photocopy",
+    "profile": "low_res_photocopy",
+    "image": "images/stress_014_low_res_photocopy.png",
+    "musicxml": "musicxml/stress_014_low_res_photocopy.musicxml"
+  },
+  {
+    "id": "stress_015_low_res_photocopy",
+    "profile": "low_res_photocopy",
+    "image": "images/stress_015_low_res_photocopy.png",
+    "musicxml": "musicxml/stress_015_low_res_photocopy.musicxml"
+  },
+  {
+    "id": "stress_016_thick_press",
+    "profile": "thick_press",
+    "image": "images/stress_016_thick_press.png",
+    "musicxml": "musicxml/stress_016_thick_press.musicxml"
+  },
+  {
+    "id": "stress_017_thick_press",
+    "profile": "thick_press",
+    "image": "images/stress_017_thick_press.png",
+    "musicxml": "musicxml/stress_017_thick_press.musicxml"
+  },
+  {
+    "id": "stress_018_thick_press",
+    "profile": "thick_press",
+    "image": "images/stress_018_thick_press.png",
+    "musicxml": "musicxml/stress_018_thick_press.musicxml"
+  },
+  {
+    "id": "stress_019_thick_press",
+    "profile": "thick_press",
+    "image": "images/stress_019_thick_press.png",
+    "musicxml": "musicxml/stress_019_thick_press.musicxml"
+  },
+  {
+    "id": "stress_020_thick_press",
+    "profile": "thick_press",
+    "image": "images/stress_020_thick_press.png",
+    "musicxml": "musicxml/stress_020_thick_press.musicxml"
+  },
+  {
+    "id": "stress_021_soft_scan",
+    "profile": "soft_scan",
+    "image": "images/stress_021_soft_scan.png",
+    "musicxml": "musicxml/stress_021_soft_scan.musicxml"
+  },
+  {
+    "id": "stress_022_soft_scan",
+    "profile": "soft_scan",
+    "image": "images/stress_022_soft_scan.png",
+    "musicxml": "musicxml/stress_022_soft_scan.musicxml"
+  },
+  {
+    "id": "stress_023_soft_scan",
+    "profile": "soft_scan",
+    "image": "images/stress_023_soft_scan.png",
+    "musicxml": "musicxml/stress_023_soft_scan.musicxml"
+  },
+  {
+    "id": "stress_024_soft_scan",
+    "profile": "soft_scan",
+    "image": "images/stress_024_soft_scan.png",
+    "musicxml": "musicxml/stress_024_soft_scan.musicxml"
+  },
+  {
+    "id": "stress_025_soft_scan",
+    "profile": "soft_scan",
+    "image": "images/stress_025_soft_scan.png",
+    "musicxml": "musicxml/stress_025_soft_scan.musicxml"
+  },
+  {
+    "id": "stress_026_clean_digital",
+    "profile": "clean_digital",
+    "image": "images/stress_026_clean_digital.png",
+    "musicxml": "musicxml/stress_026_clean_digital.musicxml"
+  },
+  {
+    "id": "stress_027_clean_digital",
+    "profile": "clean_digital",
+    "image": "images/stress_027_clean_digital.png",
+    "musicxml": "musicxml/stress_027_clean_digital.musicxml"
+  },
+  {
+    "id": "stress_028_clean_digital",
+    "profile": "clean_digital",
+    "image": "images/stress_028_clean_digital.png",
+    "musicxml": "musicxml/stress_028_clean_digital.musicxml"
+  },
+  {
+    "id": "stress_029_clean_digital",
+    "profile": "clean_digital",
+    "image": "images/stress_029_clean_digital.png",
+    "musicxml": "musicxml/stress_029_clean_digital.musicxml"
+  },
+  {
+    "id": "stress_030_clean_digital",
+    "profile": "clean_digital",
+    "image": "images/stress_030_clean_digital.png",
+    "musicxml": "musicxml/stress_030_clean_digital.musicxml"
+  }
+]

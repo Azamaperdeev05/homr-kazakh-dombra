@@ -1,0 +1,1602 @@
+<!doctype html>
+<html lang="kk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Қосалқа — Нота тексеру үстелі</title>
+  <style>
+    :root {
+      --desk: #ECEEF0;
+      --surface: #F7F8F9;
+      --paper: #FFFFFF;
+      --ink: #111827;
+      --muted: #525B68;
+      --line: #D5DAE0;
+      --line-strong: #B8C0CA;
+
+      --ok: #15803D;
+      --ok-bg: #DCFCE7;
+      --ok-border: #86EFAC;
+
+      --err: #B91C1C;
+      --err-bg: #FEE2E2;
+      --err-border: #FCA5A5;
+
+      --check: #B45309;
+      --check-bg: #FEF3C7;
+      --check-border: #FCD34D;
+
+      --play: #1D4ED8;
+      --play-bg: #DBEAFE;
+
+      --radius: 8px;
+      --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--desk);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 6px;
+      padding: 6px 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    button:hover { background: #F1F3F5; border-color: var(--line-strong); }
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--play);
+      outline-offset: 2px;
+    }
+    button svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .piece-select {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .brand .sub {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .btn-dataset {
+      background: var(--ok-bg);
+      color: var(--ok);
+      border-color: var(--ok-border);
+      font-weight: 600;
+    }
+    .btn-dataset:hover {
+      background: #BBF7D0;
+      border-color: var(--ok);
+    }
+
+    .stats-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+    }
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-weight: 500;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #CBD2D9;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+    .dot.check { background: var(--check); }
+
+    .progress-bar {
+      width: 120px;
+      height: 7px;
+      background: #E2E6EC;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+    }
+    .progress-bar .seg-ok { background: var(--ok); height: 100%; }
+    .progress-bar .seg-err { background: var(--err); height: 100%; }
+    .progress-bar .seg-check { background: var(--check); height: 100%; }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 2px;
+    }
+    .segmented button {
+      border: none;
+      background: transparent;
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .segmented button.active {
+      background: var(--paper);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .tempo-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .tempo-box input[type="range"] {
+      width: 72px;
+      accent-color: var(--play);
+    }
+
+    .btn-primary {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
+    .btn-primary:hover {
+      background: #27303F;
+      border-color: #27303F;
+    }
+
+    .save-badge {
+      font-size: 12px;
+      color: var(--muted);
+      min-width: 76px;
+      text-align: right;
+    }
+
+    /* Main Layout */
+    .shell {
+      display: grid;
+      grid-template-columns: 212px minmax(0, 1fr);
+      min-height: calc(100vh - 57px);
+    }
+
+    /* Left Rail */
+    .rail {
+      background: var(--surface);
+      border-right: 1px solid var(--line);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: sticky;
+      top: var(--topbar-h, 58px);
+      height: calc(100vh - var(--topbar-h, 58px));
+      overflow: hidden;
+    }
+
+    .filter-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .filter-btn {
+      font-size: 12px;
+      padding: 4px 6px;
+      justify-content: center;
+      color: var(--muted);
+    }
+    .filter-btn.active {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
+    .filter-btn.filter-al {
+      grid-column: 1 / -1;
+      border-style: dashed;
+    }
+    .al-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: #FEF3C7;
+      color: #92400E;
+      border: 1px solid #FDE68A;
+      margin-left: 8px;
+    }
+    .al-badge.low {
+      background: #ECFDF5;
+      color: #065F46;
+      border-color: #A7F3D0;
+    }
+
+    .sys-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .sys-nav-item {
+      width: 100%;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 6px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      text-align: left;
+    }
+    .sys-nav-item:hover {
+      background: #EAECEF;
+      border-color: transparent;
+    }
+    .sys-nav-item.active {
+      background: var(--paper);
+      border-color: var(--line-strong);
+      font-weight: 600;
+    }
+    .sys-nav-item .left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .sys-nav-item .range {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 400;
+    }
+    .sys-nav-item .err-count {
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--err-bg);
+      color: var(--err);
+      font-weight: 600;
+    }
+
+    .rail-footer {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 0 5px;
+      border: 1px solid var(--line-strong);
+      border-radius: 4px;
+      background: var(--paper);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .auto-adv-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--ink);
+      font-size: 12.5px;
+      padding: 4px 2px;
+    }
+
+    /* Workspace */
+    .workspace {
+      padding: 18px 22px 48px;
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .focus-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .focus-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+    }
+    .focus-meta strong { font-size: 16px; }
+    .focus-meta .muted { color: var(--muted); }
+
+    /* System Comparison Sheet */
+    .system-card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      margin-bottom: 18px;
+      overflow: hidden;
+    }
+    .system-card.status-ok { border-left: 4px solid var(--ok); }
+    .system-card.status-error { border-left: 4px solid var(--err); }
+    .system-card.status-check { border-left: 4px solid var(--check); }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .card-title .num {
+      font-weight: 700;
+      font-size: 14.5px;
+    }
+    .card-title .info {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .verdict-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-ok.active {
+      background: var(--ok);
+      color: #FFFFFF;
+      border-color: var(--ok);
+    }
+    .btn-err.active {
+      background: var(--err);
+      color: #FFFFFF;
+      border-color: var(--err);
+    }
+    .btn-check.active {
+      background: var(--check);
+      color: #FFFFFF;
+      border-color: var(--check);
+    }
+    .btn-play.playing {
+      background: var(--play);
+      color: #FFFFFF;
+      border-color: var(--play);
+    }
+
+    /* Comparison Strips */
+    .strip {
+      padding: 12px 16px;
+      background: var(--paper);
+      position: relative;
+    }
+    .strip + .strip {
+      border-top: 1px dashed var(--line);
+    }
+    .strip-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .strip-label .tag {
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .strip-hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .orig-img-wrap {
+      background: #FFFFFF;
+      border: 1px solid #EAEEF2;
+      border-radius: 4px;
+      padding: 6px 10px;
+      cursor: zoom-in;
+      overflow-x: auto;
+    }
+    .orig-img-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 230px;
+      object-fit: contain;
+      object-position: left center;
+    }
+
+    .omr-svg-wrap {
+      background: #FFFFFF;
+      border: 1px solid #EAEEF2;
+      border-radius: 4px;
+      padding: 6px 10px;
+      overflow-x: auto;
+      min-height: 92px;
+    }
+    .omr-svg-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 230px;
+    }
+
+    /* Interactive SVG measure hit boxes */
+    .omr-svg-wrap rect.m-hitbox {
+      fill: transparent;
+      stroke: none !important;
+      cursor: pointer;
+      transition: fill 0.1s ease;
+    }
+    .omr-svg-wrap rect.m-hitbox:hover {
+      fill: rgba(29, 78, 216, 0.08);
+    }
+    .omr-svg-wrap rect.m-hitbox.m-ok {
+      fill: rgba(21, 128, 61, 0.10);
+    }
+    .omr-svg-wrap rect.m-hitbox.m-error {
+      fill: rgba(185, 28, 28, 0.16);
+    }
+    .omr-svg-wrap rect.m-hitbox.m-check {
+      fill: rgba(180, 83, 9, 0.15);
+    }
+    .omr-svg-wrap rect.m-hitbox.m-playing {
+      fill: rgba(29, 78, 216, 0.20) !important;
+    }
+
+    /* Per-Measure Bar + Comment */
+    .card-foot {
+      padding: 10px 14px 12px;
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .measure-pills {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .measure-pills .caption {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .m-pill {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 6px;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+    }
+    .m-pill button {
+      border: none;
+      border-radius: 0;
+      padding: 4px 8px;
+      background: transparent;
+      font-size: 12.5px;
+    }
+    .m-pill button:hover { background: rgba(0, 0, 0, 0.05); }
+    .m-pill .m-play-btn {
+      padding: 4px 6px;
+      border-left: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .m-pill .m-play-btn:hover { color: var(--play); }
+    .m-pill.m-ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
+    .m-pill.m-error { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
+    .m-pill.m-check { background: var(--check-bg); border-color: var(--check-border); color: var(--check); }
+    .m-pill.m-playing { box-shadow: 0 0 0 2px var(--play); }
+    .m-pill .m-type {
+      display: none;
+      border: none;
+      border-left: 1px solid var(--line);
+      background: transparent;
+      color: inherit;
+      font-size: 12px;
+      padding: 3px 4px;
+      max-width: 150px;
+    }
+    .m-pill.m-error .m-type,
+    .m-pill.m-check .m-type { display: inline-block; }
+
+    .note-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .note-input {
+      flex: 1;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 6px 10px;
+      background: var(--paper);
+      font-size: 13px;
+    }
+    .note-input::placeholder { color: #8792A2; }
+
+    /* Modal (Zoom & Report) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.62);
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--paper);
+      border-radius: 10px;
+      max-width: 1180px;
+      width: 100%;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      font-weight: 600;
+    }
+    .modal-body {
+      padding: 16px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-body img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+    .modal-body pre {
+      margin: 0;
+      padding: 14px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      white-space: pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 9px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      z-index: 120;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .rail {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+      }
+      .sys-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <select id="pieceSelect" class="piece-select" aria-label="Күйді таңдау"></select>
+      <span class="sub" id="pieceSub">Дина Нұрпейісова — тексеру үстелі</span>
+    </div>
+
+    <div class="stats-strip" id="statsStrip">
+      <div class="progress-bar" title="Тексеру барысы">
+        <div class="seg-ok" id="progOk" style="width:0%"></div>
+        <div class="seg-err" id="progErr" style="width:0%"></div>
+        <div class="seg-check" id="progCheck" style="width:0%"></div>
+      </div>
+      <span class="stat-pill"><span class="dot ok"></span><span id="cntOk">0</span> дұрыс</span>
+      <span class="stat-pill"><span class="dot err"></span><span id="cntErr">0</span> қате</span>
+      <span class="stat-pill"><span class="dot check"></span><span id="cntCheck">0</span> күмәнді</span>
+      <span class="stat-pill"><span id="cntLeft">22</span> қалды</span>
+    </div>
+
+    <div class="top-actions">
+      <div class="segmented" role="tablist" aria-label="Көру режимі">
+        <button id="modeFocus" class="active" type="button">Фокус (1 жол)</button>
+        <button id="modeList" type="button">Тізім (22 жол)</button>
+      </div>
+
+      <label class="tempo-box" title="Ойнату жылдамдығы">
+        <span>BPM</span>
+        <input id="bpmSlider" type="range" min="60" max="150" step="4" value="108" />
+        <span id="bpmVal">108</span>
+      </label>
+
+      <button id="btnExportDataset" class="btn-dataset" type="button" title="«Дұрыс» деп бекітілген жолдарды dombra_dataset/ оқыту датасетіне сақтау">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <span id="datasetBtnLabel">Датасет (0)</span>
+      </button>
+
+      <button id="btnReport" class="btn-primary" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Есепті көру
+      </button>
+      <a class="btn-primary" href="/audit" style="text-decoration:none" title="Эталондағы күмәнді тактілерді тексеру">Эталон аудиті</a>
+      <a class="btn-dataset" href="/active-learning" style="text-decoration:none;padding:6px 11px;border-radius:6px;border:1px solid var(--ok-border)" title="v7 мен Stock келіспеген ең маңызды жолдарды тексеру">Белсенді оқыту</a>
+      <span class="save-badge" id="saveStatus">Сақталды</span>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="rail">
+      <div class="filter-row" role="group" aria-label="Сүзгі">
+        <button class="filter-btn active" data-filter="all" type="button">Барлығы</button>
+        <button class="filter-btn" data-filter="unreviewed" type="button">Қалған</button>
+        <button class="filter-btn" data-filter="error" type="button">Қателер</button>
+        <button class="filter-btn" data-filter="ok" type="button">Дұрыс</button>
+        <button class="filter-btn filter-al" data-filter="uncertain" type="button" title="Декодер сенімсіздігі жоғары жолдардан бастап сұрыптау">Қиын жолдар (AL)</button>
+      </div>
+
+      <div class="sys-list" id="sysRailList"></div>
+
+      <div class="rail-footer">
+        <label class="auto-adv-label">
+          <input id="autoAdvance" type="checkbox" checked />
+          <span>«Дұрыс» дегенде келесі жолға өту</span>
+        </label>
+        <div><span class="kbd">1</span> Дұрыс &nbsp; <span class="kbd">2</span> Қате &nbsp; <span class="kbd">3</span> Күмәнді</div>
+        <div><span class="kbd">Space</span> Тыңдау &nbsp; <span class="kbd">←</span><span class="kbd">→</span> Жол ауыстыру</div>
+        <div><span class="kbd">Z</span> Үлкейтіп қарау</div>
+      </div>
+    </aside>
+
+    <main class="workspace" id="workspace"></main>
+  </div>
+
+  <!-- Zoom / Report Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="modalTitle">Қарау</span>
+        <div style="display:flex; gap:8px;">
+          <button id="modalCopyBtn" type="button" style="display:none;">Есепті көшіру</button>
+          <button id="modalCloseBtn" type="button">Жабу</button>
+        </div>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // Error taxonomy: what is wrong in a measure. "engraving" means the music is right and only the
+    // layout differs (stem direction, beam slant); it is not counted as a recognition error.
+    const ERROR_TYPES = [
+      ["", "Қате түрі..."],
+      ["pitch", "Нота биіктігі"],
+      ["rhythm", "Ырғақ / ұзақтық"],
+      ["missing", "Нота жетіспейді"],
+      ["extra", "Артық нота"],
+      ["accidental", "Альтерация белгісі"],
+      ["tie_slur", "Лига / байланыс"],
+      ["meter_barline", "Өлшем / такт сызығы"],
+      ["engraving", "Тек безендіру (штиль, ребро)"],
+    ];
+
+    function errorTypeOptions(selected) {
+      return ERROR_TYPES.map(([v, label]) =>
+        `<option value="${v}"${v === selected ? " selected" : ""}>${label}</option>`).join("");
+    }
+
+    const ICONS = {
+      ok: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>`,
+      err: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+      check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.3 2.1-2.3 3.4"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+      play: `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+      stop: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>`,
+      zoom: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
+      prev: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>`,
+      next: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>`,
+    };
+
+    const state = {
+      catalog: [],
+      datasetStats: { totalSamples: 0, totalPieces: 0 },
+      score: null,
+      review: { pieceId: "qosalqa_homr", systems: {}, measures: {}, notes: {}, errorTypes: {} },
+      svgCache: new Map(),
+      viewMode: "focus", // "focus" | "list"
+      filter: "all",     // "all" | "unreviewed" | "error" | "ok"
+      activeSysId: 1,
+      bpm: 108,
+      saveTimer: null,
+      playing: null,     // { sysId, timers: [], ctx }
+    };
+
+    /* ================= Web Audio Plucked Synthesizer ================= */
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    }
+
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function pluckNote(ctx, freq, startTime, durSec, gainScale = 0.16) {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc1.type = "triangle";
+      osc1.frequency.setValueAtTime(freq, startTime);
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(freq * 2, startTime);
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(Math.min(4200, freq * 6), startTime);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(500, freq * 1.8), startTime + Math.min(durSec, 0.35));
+
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.28, startTime);
+
+      const release = Math.max(0.12, Math.min(durSec * 1.15, 0.9));
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(gainScale, startTime + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0008, startTime + release);
+
+      osc1.connect(filter);
+      osc2.connect(g2);
+      g2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(startTime);
+      osc2.start(startTime);
+      osc1.stop(startTime + release + 0.04);
+      osc2.stop(startTime + release + 0.04);
+    }
+
+    function stopPlayback() {
+      if (state.playing) {
+        state.playing.timers.forEach(t => clearTimeout(t));
+        state.playing = null;
+      }
+      document.querySelectorAll(".m-playing").forEach(el => el.classList.remove("m-playing"));
+      document.querySelectorAll(".btn-play.playing").forEach(btn => {
+        btn.classList.remove("playing");
+        btn.innerHTML = `${ICONS.play}<span>Тыңдау</span>`;
+      });
+    }
+
+    function playMeasures(measureNums, sysId = null) {
+      stopPlayback();
+      const ctx = getAudioCtx();
+      const secPerQuarter = 60 / state.bpm;
+      const now = ctx.currentTime + 0.05;
+      let cursorQ = 0;
+      const timers = [];
+
+      state.playing = { sysId, timers };
+      if (sysId !== null) {
+        const playBtn = document.querySelector(`.system-card[data-sys="${sysId}"] .btn-play`);
+        if (playBtn) {
+          playBtn.classList.add("playing");
+          playBtn.innerHTML = `${ICONS.stop}<span>Тоқтату</span>`;
+        }
+      }
+
+      for (const mnum of measureNums) {
+        const mdata = state.score.measures[String(mnum)];
+        if (!mdata) continue;
+        const mStartSec = cursorQ * secPerQuarter;
+        const mDurSec = mdata.lengthQ * secPerQuarter;
+
+        timers.push(setTimeout(() => {
+          document.querySelectorAll(".m-playing").forEach(el => el.classList.remove("m-playing"));
+          document.querySelectorAll(`[data-measure-el="${mnum}"]`).forEach(el => el.classList.add("m-playing"));
+        }, Math.max(0, mStartSec * 1000)));
+
+        for (const ev of mdata.events) {
+          const t = now + (cursorQ + ev.t) * secPerQuarter;
+          const d = Math.max(0.08, ev.d * secPerQuarter);
+          const perNoteGain = 0.22 / Math.sqrt(Math.max(1, ev.m.length));
+          for (const midi of ev.m) {
+            pluckNote(ctx, midiToFreq(midi), t, d, perNoteGain);
+          }
+        }
+        cursorQ += mdata.lengthQ;
+      }
+
+      const totalMs = cursorQ * secPerQuarter * 1000 + 180;
+      timers.push(setTimeout(() => stopPlayback(), totalMs));
+    }
+
+    /* ================= Persistence ================= */
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function scheduleSave() {
+      const badge = document.getElementById("saveStatus");
+      badge.textContent = "Сақталуда...";
+      try {
+        localStorage.setItem("omr_review_" + state.review.pieceId, JSON.stringify(state.review));
+      } catch (_) {}
+      clearTimeout(state.saveTimer);
+      state.saveTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/review?piece=${encodeURIComponent(state.review.pieceId)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(state.review),
+          });
+          if (res.ok) {
+            badge.textContent = "Сақталды";
+          } else {
+            badge.textContent = "Жергілікті сақталды";
+          }
+        } catch (_) {
+          badge.textContent = "Жергілікті сақталды";
+        }
+      }, 220);
+    }
+
+    /* ================= Verdict Helpers ================= */
+    function getSysVerdict(sysId) {
+      return state.review.systems[String(sysId)] || "";
+    }
+
+    function getMeasureVerdict(mnum) {
+      return state.review.measures[String(mnum)] || "";
+    }
+
+    function setSysVerdict(sysId, verdict, fromKeyboard = false) {
+      const key = String(sysId);
+      const cur = state.review.systems[key] || "";
+      const next = (cur === verdict && !fromKeyboard) ? "" : verdict;
+      if (next) {
+        state.review.systems[key] = next;
+      } else {
+        delete state.review.systems[key];
+      }
+
+      const sys = state.score.systems.find(s => s.id === sysId);
+      if (sys && next === "ok") {
+        // Mark all unmarked measures in this system as ok
+        for (const m of sys.measures) {
+          if (!state.review.measures[String(m)]) {
+            state.review.measures[String(m)] = "ok";
+          }
+        }
+      }
+      scheduleSave();
+      updateStatsAndRail();
+      refreshCardVisuals(sysId);
+
+      if (next === "ok" && state.viewMode === "focus" && document.getElementById("autoAdvance").checked) {
+        const vis = getFilteredSystems();
+        const idx = vis.findIndex(s => s.id === sysId);
+        if (idx >= 0 && idx + 1 < vis.length) {
+          setTimeout(() => selectSystem(vis[idx + 1].id), 140);
+        }
+      } else if (next === "error" && fromKeyboard) {
+        const inp = document.querySelector(`.system-card[data-sys="${sysId}"] .note-input`);
+        if (inp) inp.focus();
+      }
+    }
+
+    function cycleMeasureVerdict(mnum, sysId) {
+      const order = ["", "ok", "error", "check"];
+      const key = String(mnum);
+      const cur = state.review.measures[key] || "";
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      if (next) {
+        state.review.measures[key] = next;
+      } else {
+        delete state.review.measures[key];
+      }
+      if (next !== "error" && next !== "check") {
+        delete state.review.errorTypes[key];
+      }
+
+      // Sync system status cleanly based on measure verdicts
+      const sys = state.score.systems.find(s => s.id === sysId);
+      if (sys) {
+        const mvs = sys.measures.map(m => state.review.measures[String(m)] || "");
+        if (mvs.includes("error")) {
+          state.review.systems[String(sysId)] = "error";
+        } else if (mvs.includes("check")) {
+          state.review.systems[String(sysId)] = "check";
+        } else if (mvs.every(v => v === "ok")) {
+          state.review.systems[String(sysId)] = "ok";
+        } else {
+          delete state.review.systems[String(sysId)];
+        }
+      }
+
+      scheduleSave();
+      updateStatsAndRail();
+      refreshCardVisuals(sysId);
+    }
+
+    function getFilteredSystems() {
+      if (!state.score) return [];
+      if (state.filter === "uncertain") {
+        return [...state.score.systems].sort((a, b) => {
+          const ea = a.uncertainty ? Number(a.uncertainty.meanEntropy || 0) : 0;
+          const eb = b.uncertainty ? Number(b.uncertainty.meanEntropy || 0) : 0;
+          if (eb !== ea) return eb - ea;
+          return a.id - b.id;
+        });
+      }
+      return state.score.systems.filter(s => {
+        const v = getSysVerdict(s.id);
+        if (state.filter === "all") return true;
+        if (state.filter === "unreviewed") return !v;
+        if (state.filter === "error") return v === "error" || v === "check";
+        if (state.filter === "ok") return v === "ok";
+        return true;
+      });
+    }
+
+    /* ================= Rendering ================= */
+    function updateStatsAndRail() {
+      const total = state.score.systems.length;
+      let ok = 0, err = 0, chk = 0;
+      for (const s of state.score.systems) {
+        const v = getSysVerdict(s.id);
+        if (v === "ok") ok++;
+        else if (v === "error") err++;
+        else if (v === "check") chk++;
+      }
+      const left = total - ok - err - chk;
+      document.getElementById("cntOk").textContent = ok;
+      document.getElementById("cntErr").textContent = err;
+      document.getElementById("cntCheck").textContent = chk;
+      document.getElementById("cntLeft").textContent = left;
+
+      document.getElementById("progOk").style.width = `${(ok / total) * 100}%`;
+      document.getElementById("progErr").style.width = `${(err / total) * 100}%`;
+      document.getElementById("progCheck").style.width = `${(chk / total) * 100}%`;
+
+      const rail = document.getElementById("sysRailList");
+      const filtered = getFilteredSystems();
+      rail.innerHTML = "";
+      for (const s of filtered) {
+        const v = getSysVerdict(s.id);
+        const errMeasures = s.measures.filter(m => getMeasureVerdict(m) === "error").length;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sys-nav-item" + (s.id === state.activeSysId ? " active" : "");
+        const uncHint = state.filter === "uncertain" && s.uncertainty
+          ? `<span class="range">H=${Number(s.uncertainty.meanEntropy).toFixed(2)}</span>`
+          : (errMeasures > 0 ? `<span class="err-count">${errMeasures}</span>` : `<span class="range">Т.${s.startMeasure}–${s.endMeasure}</span>`);
+        btn.innerHTML = `
+          <span class="left">
+            <span class="dot ${v}"></span>
+            <span>Жол ${s.id}</span>
+          </span>
+          ${uncHint}
+        `;
+        btn.addEventListener("click", () => selectSystem(s.id));
+        rail.appendChild(btn);
+      }
+      if (filtered.length === 0) {
+        rail.innerHTML = `<div style="padding:12px 6px; color:var(--muted); font-size:12.5px;">Бұл сүзгіде жол жоқ.</div>`;
+      }
+    }
+
+    async function loadSvgText(url) {
+      if (state.svgCache.has(url)) return state.svgCache.get(url);
+      const res = await fetch(url);
+      const txt = await res.text();
+      state.svgCache.set(url, txt);
+      return txt;
+    }
+
+    function attachSvgMeasureOverlays(wrapEl, sys) {
+      const svg = wrapEl.querySelector("svg");
+      if (!svg) return;
+      const measureGroups = svg.querySelectorAll("g.measure");
+      measureGroups.forEach((g, idx) => {
+        const nAttr = g.getAttribute("data-n");
+        const mnum = nAttr ? parseInt(nAttr, 10) : sys.measures[idx];
+        if (!mnum) return;
+        try {
+          const bb = g.getBBox();
+          const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          rect.setAttribute("x", String(bb.x + 12));
+          rect.setAttribute("y", String(Math.max(0, bb.y - 30)));
+          rect.setAttribute("width", String(Math.max(20, bb.width - 24)));
+          rect.setAttribute("height", String(bb.height + 60));
+          rect.setAttribute("rx", "24");
+          rect.setAttribute("stroke", "none");
+          rect.setAttribute("class", "m-hitbox");
+          rect.setAttribute("data-measure-el", String(mnum));
+          rect.setAttribute("data-mnum", String(mnum));
+          const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+          title.textContent = `Такт ${mnum}: бассаңыз тыңдайды, Shift+басу — дұрыс/қате белгілейді`;
+          rect.appendChild(title);
+          rect.addEventListener("click", (ev) => {
+            if (ev.shiftKey) {
+              cycleMeasureVerdict(mnum, sys.id);
+            } else {
+              playMeasures([mnum], null);
+            }
+          });
+          g.insertBefore(rect, g.firstChild);
+        } catch (_) {}
+      });
+      syncMeasureClassesInCard(wrapEl.closest(".system-card"), sys);
+    }
+
+    function syncMeasureClassesInCard(cardEl, sys) {
+      if (!cardEl) return;
+      for (const m of sys.measures) {
+        const mv = getMeasureVerdict(m);
+        cardEl.querySelectorAll(`[data-measure-el="${m}"]`).forEach(el => {
+          el.classList.remove("m-ok", "m-error", "m-check");
+          if (mv === "ok") el.classList.add("m-ok");
+          else if (mv === "error") el.classList.add("m-error");
+          else if (mv === "check") el.classList.add("m-check");
+        });
+        const pillStatus = cardEl.querySelector(`.m-pill[data-measure-el="${m}"] .m-lbl`);
+        if (pillStatus) {
+          const suffix = mv === "ok" ? " · дұрыс" : mv === "error" ? " · қате" : mv === "check" ? " · күмәнді" : "";
+          pillStatus.textContent = `Т.${m}${suffix}`;
+        }
+        const typeSel = cardEl.querySelector(`.m-type[data-m="${m}"]`);
+        if (typeSel) typeSel.value = state.review.errorTypes[String(m)] || "";
+      }
+    }
+
+    function refreshCardVisuals(sysId) {
+      const card = document.querySelector(`.system-card[data-sys="${sysId}"]`);
+      if (!card) return;
+      const sys = state.score.systems.find(s => s.id === sysId);
+      const sv = getSysVerdict(sysId);
+      card.classList.remove("status-ok", "status-error", "status-check");
+      if (sv) card.classList.add(`status-${sv}`);
+
+      card.querySelector(".btn-ok")?.classList.toggle("active", sv === "ok");
+      card.querySelector(".btn-err")?.classList.toggle("active", sv === "error");
+      card.querySelector(".btn-check")?.classList.toggle("active", sv === "check");
+
+      syncMeasureClassesInCard(card, sys);
+    }
+
+    function buildSystemCard(sys) {
+      const sv = getSysVerdict(sys.id);
+      const noteText = state.review.notes[String(sys.id)] || "";
+
+      const card = document.createElement("section");
+      card.className = "system-card" + (sv ? ` status-${sv}` : "");
+      card.dataset.sys = String(sys.id);
+
+      const mPillsHtml = sys.measures.map(m => {
+        const mv = getMeasureVerdict(m);
+        const cls = mv ? ` m-${mv}` : "";
+        const suffix = mv === "ok" ? " · дұрыс" : mv === "error" ? " · қате" : mv === "check" ? " · күмәнді" : "";
+        return `
+          <span class="m-pill${cls}" data-measure-el="${m}">
+            <button type="button" class="m-toggle" data-m="${m}" title="Мәртебені ауыстыру (Дұрыс / Қате / Күмәнді)">
+              <span class="m-lbl">Т.${m}${suffix}</span>
+            </button>
+            <select class="m-type" data-m="${m}" title="Қате түрі: такт ${m}">
+              ${errorTypeOptions(state.review.errorTypes[String(m)] || "")}
+            </select>
+            <button type="button" class="m-play-btn" data-m="${m}" title="Такт ${m} тыңдау">
+              ${ICONS.play}
+            </button>
+          </span>
+        `;
+      }).join("");
+
+      const alBadgeHtml = sys.uncertainty
+        ? `<span class="al-badge${sys.uncertainty.rank > 6 ? " low" : ""}" title="Active Learning декодер энтропиясы (H=${Number(sys.uncertainty.meanEntropy).toFixed(3)}, күмәнді қадамдар: ${sys.uncertainty.lowConfSteps})">AL #${sys.uncertainty.rank} · H=${Number(sys.uncertainty.meanEntropy).toFixed(2)}</span>`
+        : "";
+
+      card.innerHTML = `
+        <div class="card-head">
+          <div class="card-title">
+            <span class="num">Жол ${sys.id} / ${state.score.totalSystems}</span>
+            <span class="info">Бет ${sys.page}, жол ${sys.row} — Тактілер ${sys.startMeasure}–${sys.endMeasure}</span>${alBadgeHtml}
+          </div>
+          <div class="verdict-group">
+            <button type="button" class="btn-play">${ICONS.play}<span>Тыңдау</span></button>
+            <button type="button" class="btn-zoom" title="Үлкейтіп салыстыру">${ICONS.zoom}<span>Үлкейту</span></button>
+            <button type="button" class="btn-ok${sv === "ok" ? " active" : ""}">${ICONS.ok}<span>Дұрыс</span></button>
+            <button type="button" class="btn-err${sv === "error" ? " active" : ""}">${ICONS.err}<span>Қате бар</span></button>
+            <button type="button" class="btn-check${sv === "check" ? " active" : ""}">${ICONS.check}<span>Күмәнді</span></button>
+          </div>
+        </div>
+
+        <div class="strip">
+          <div class="strip-label">
+            <span class="tag">Түпнұсқа (PDF, бет ${sys.page})</span>
+            <span class="strip-hint">Үлкейту үшін суретке басыңыз</span>
+          </div>
+          <div class="orig-img-wrap">
+            <img src="${sys.origImage}" alt="Түпнұсқа жол ${sys.id}" loading="lazy" />
+          </div>
+        </div>
+
+        <div class="strip">
+          <div class="strip-label">
+            <span class="tag">Танылған нота (MusicXML)</span>
+            <span class="strip-hint">Нотадағы кез келген тактіге бассаңыз тыңдайды, Shift + басу — қате/дұрыс белгілейді</span>
+          </div>
+          <div class="omr-svg-wrap">Жүктелуде...</div>
+        </div>
+
+        <div class="card-foot">
+          <div class="measure-pills">
+            <span class="caption">Жеке тактілер:</span>
+            ${mPillsHtml}
+          </div>
+          <div class="note-row">
+            <input type="text" class="note-input" placeholder="Қате туралы қысқаша ескертпе (мысалы: 2-тактіде фа-бекар, 4-тактіде триоль)..." value="${noteText.replace(/"/g, "&quot;")}" />
+          </div>
+        </div>
+      `;
+
+      // Bind handlers
+      card.querySelector(".btn-play").addEventListener("click", () => {
+        if (state.playing && state.playing.sysId === sys.id) {
+          stopPlayback();
+        } else {
+          playMeasures(sys.measures, sys.id);
+        }
+      });
+      card.querySelector(".btn-zoom").addEventListener("click", () => openZoomModal(sys));
+      card.querySelector(".orig-img-wrap").addEventListener("click", () => openZoomModal(sys));
+      card.querySelector(".btn-ok").addEventListener("click", () => setSysVerdict(sys.id, "ok"));
+      card.querySelector(".btn-err").addEventListener("click", () => setSysVerdict(sys.id, "error"));
+      card.querySelector(".btn-check").addEventListener("click", () => setSysVerdict(sys.id, "check"));
+
+      card.querySelectorAll(".m-toggle").forEach(btn => {
+        btn.addEventListener("click", () => cycleMeasureVerdict(parseInt(btn.dataset.m, 10), sys.id));
+      });
+      card.querySelectorAll(".m-play-btn").forEach(btn => {
+        btn.addEventListener("click", () => playMeasures([parseInt(btn.dataset.m, 10)], null));
+      });
+      card.querySelectorAll(".m-type").forEach(sel => {
+        sel.addEventListener("change", () => {
+          if (sel.value) state.review.errorTypes[sel.dataset.m] = sel.value;
+          else delete state.review.errorTypes[sel.dataset.m];
+          scheduleSave();
+        });
+      });
+
+      const noteInput = card.querySelector(".note-input");
+      noteInput.addEventListener("input", () => {
+        const val = noteInput.value;
+        if (val.trim()) state.review.notes[String(sys.id)] = val;
+        else delete state.review.notes[String(sys.id)];
+        scheduleSave();
+      });
+
+      // Async load SVG
+      const svgWrap = card.querySelector(".omr-svg-wrap");
+      loadSvgText(sys.omrSvg).then(svgText => {
+        svgWrap.innerHTML = svgText;
+        attachSvgMeasureOverlays(svgWrap, sys);
+      }).catch(() => {
+        svgWrap.textContent = "SVG жүктелмеді.";
+      });
+
+      return card;
+    }
+
+    function renderWorkspace() {
+      stopPlayback();
+      const ws = document.getElementById("workspace");
+      ws.innerHTML = "";
+      const visible = getFilteredSystems();
+
+      if (visible.length === 0) {
+        ws.innerHTML = `<div class="system-card" style="padding:28px; text-align:center; color:var(--muted);">Таңдалған сүзгіде жолдар жоқ. Жоғарыдан «Барлығы» сүзгісін таңдаңыз.</div>`;
+        return;
+      }
+
+      if (state.viewMode === "focus") {
+        let cur = visible.find(s => s.id === state.activeSysId);
+        if (!cur) {
+          cur = visible[0];
+          state.activeSysId = cur.id;
+        }
+        const idx = visible.findIndex(s => s.id === cur.id);
+
+        const nav = document.createElement("div");
+        nav.className = "focus-nav";
+        nav.innerHTML = `
+          <div class="focus-meta">
+            <strong>Жол ${cur.id}</strong>
+            <span class="muted">(${idx + 1} / ${visible.length} көрсетілуде)</span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="btnPrevSys" ${idx === 0 ? "disabled" : ""}>${ICONS.prev}<span>Алдыңғы</span></button>
+            <button type="button" id="btnNextSys" ${idx >= visible.length - 1 ? "disabled" : ""}><span>Келесі</span>${ICONS.next}</button>
+          </div>
+        `;
+        ws.appendChild(nav);
+        ws.appendChild(buildSystemCard(cur));
+
+        nav.querySelector("#btnPrevSys").addEventListener("click", () => {
+          if (idx > 0) selectSystem(visible[idx - 1].id);
+        });
+        nav.querySelector("#btnNextSys").addEventListener("click", () => {
+          if (idx + 1 < visible.length) selectSystem(visible[idx + 1].id);
+        });
+      } else {
+        for (const s of visible) {
+          ws.appendChild(buildSystemCard(s));
+        }
+      }
+      updateStatsAndRail();
+    }
+
+    function selectSystem(sysId) {
+      state.activeSysId = sysId;
+      if (state.viewMode === "focus") {
+        renderWorkspace();
+      } else {
+        updateStatsAndRail();
+        const el = document.querySelector(`.system-card[data-sys="${sysId}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    /* ================= Modals ================= */
+    async function openZoomModal(sys) {
+      const backdrop = document.getElementById("modalBackdrop");
+      document.getElementById("modalTitle").textContent = `Үлкейтіп салыстыру — Жол ${sys.id} (Бет ${sys.page}, тактілер ${sys.startMeasure}–${sys.endMeasure})`;
+      document.getElementById("modalCopyBtn").style.display = "none";
+      const body = document.getElementById("modalBody");
+      const svgText = await loadSvgText(sys.omrSvg);
+      body.innerHTML = `
+        <div>
+          <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px; font-weight:600;">Түпнұсқа (PDF)</div>
+          <img src="${sys.origImage}" alt="Түпнұсқа" />
+        </div>
+        <div>
+          <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px; font-weight:600;">Танылған нота (MusicXML)</div>
+          <div style="border:1px solid var(--line); padding:10px; background:#fff;">${svgText}</div>
+        </div>
+      `;
+      backdrop.classList.add("open");
+    }
+
+    async function openReportModal() {
+      const backdrop = document.getElementById("modalBackdrop");
+      document.getElementById("modalTitle").textContent = "Тексеру есебі";
+      const copyBtn = document.getElementById("modalCopyBtn");
+      copyBtn.style.display = "inline-flex";
+
+      const res = await fetch(`/api/report?piece=${encodeURIComponent(state.review.pieceId)}`);
+      const md = await res.text();
+      const body = document.getElementById("modalBody");
+      body.innerHTML = `
+        <div style="font-size:13px; color:var(--muted);">
+          Бұл есеп компьютердегі <code>omr_review_app/reviews/qosalqa_homr_report.md</code> файлына автоматты сақталды.
+          Төмендегі мәтінді көшіріп маған жіберсеңіз, белгіленген қате тактілерді тікелей түзетіп беремін.
+        </div>
+        <pre id="reportPre"></pre>
+      `;
+      document.getElementById("reportPre").textContent = md;
+
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(md);
+          showToast("Есеп буферге көшірілді");
+        } catch (_) {
+          showToast("Көшіру мүмкін болмады");
+        }
+      };
+      backdrop.classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("modalBackdrop").classList.remove("open");
+    }
+
+    function updateDatasetBadge() {
+      const n = state.datasetStats?.totalSamples || 0;
+      document.getElementById("datasetBtnLabel").textContent = `Датасетке сақтау (${n})`;
+    }
+
+    async function loadPiece(pieceId) {
+      stopPlayback();
+      const entry = state.catalog.find(p => p.pieceId === pieceId) || state.catalog[0];
+      if (!entry) return;
+      const pid = entry.pieceId;
+
+      const [scoreRes, revRes] = await Promise.all([
+        fetch(entry.dataPath),
+        fetch(`/api/review?piece=${encodeURIComponent(pid)}`),
+      ]);
+      state.score = await scoreRes.json();
+      const serverRev = await revRes.json();
+
+      let rev = serverRev;
+      try {
+        const ls = localStorage.getItem("omr_review_" + pid);
+        if (ls && Object.keys(serverRev.systems || {}).length === 0 && Object.keys(serverRev.measures || {}).length === 0) {
+          rev = JSON.parse(ls);
+        }
+      } catch (_) {}
+      state.review = {
+        pieceId: pid,
+        systems: rev.systems || {},
+        measures: rev.measures || {},
+        notes: rev.notes || {},
+        errorTypes: rev.errorTypes || {},
+      };
+      state.activeSysId = state.score.systems[0]?.id || 1;
+
+      document.title = `${state.score.title} — Нота тексеру үстелі`;
+      document.getElementById("pieceSelect").value = pid;
+      document.getElementById("pieceSub").textContent = `${state.score.composer} — ${state.score.model}`;
+      state.bpm = state.score.defaultBpm || 108;
+      document.getElementById("bpmSlider").value = state.bpm;
+      document.getElementById("bpmVal").textContent = state.bpm;
+
+      const url = new URL(window.location.href);
+      url.searchParams.set("piece", pid);
+      window.history.replaceState({}, "", url);
+
+      renderWorkspace();
+    }
+
+    async function exportCurrentToDataset() {
+      if (!state.score) return;
+      const pid = state.review.pieceId;
+      // Flush latest review to server first
+      await fetch(`/api/review?piece=${encodeURIComponent(pid)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state.review),
+      });
+      const res = await fetch(`/api/export-dataset?piece=${encodeURIComponent(pid)}`, { method: "POST" });
+      if (!res.ok) {
+        showToast("Датасетке сақтау сәтсіз болды");
+        return;
+      }
+      const data = await res.json();
+      state.datasetStats = { totalSamples: data.totalSamples, totalPieces: data.totalPieces };
+      updateDatasetBadge();
+      showToast(`${data.exportedForPiece} расталған жол dombra_dataset/ папкасына сақталды (барлығы: ${data.totalSamples})`);
+    }
+
+    /* ================= Boot & Events ================= */
+    async function boot() {
+      const topbar = document.querySelector(".topbar");
+      const syncTopbarH = () => {
+        if (topbar) document.documentElement.style.setProperty("--topbar-h", topbar.offsetHeight + "px");
+      };
+      syncTopbarH();
+      window.addEventListener("resize", syncTopbarH);
+
+      const catRes = await fetch("/api/pieces");
+      const catData = await catRes.json();
+      state.catalog = catData.pieces || [];
+      state.datasetStats = catData.dataset || { totalSamples: 0, totalPieces: 0 };
+      updateDatasetBadge();
+
+      const sel = document.getElementById("pieceSelect");
+      sel.innerHTML = "";
+      for (const p of state.catalog) {
+        const opt = document.createElement("option");
+        opt.value = p.pieceId;
+        opt.textContent = p.title;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener("change", () => loadPiece(sel.value));
+      document.getElementById("btnExportDataset").addEventListener("click", exportCurrentToDataset);
+
+      const qsPiece = new URLSearchParams(window.location.search).get("piece");
+      const initialId = (qsPiece && state.catalog.some(p => p.pieceId === qsPiece))
+        ? qsPiece
+        : (state.catalog[0]?.pieceId || "qosalqa_homr");
+      await loadPiece(initialId);
+      syncTopbarH();
+
+      // Top controls
+      document.getElementById("modeFocus").addEventListener("click", () => {
+        state.viewMode = "focus";
+        document.getElementById("modeFocus").classList.add("active");
+        document.getElementById("modeList").classList.remove("active");
+        renderWorkspace();
+      });
+      document.getElementById("modeList").addEventListener("click", () => {
+        state.viewMode = "list";
+        document.getElementById("modeList").classList.add("active");
+        document.getElementById("modeFocus").classList.remove("active");
+        renderWorkspace();
+      });
+
+      document.getElementById("bpmSlider").addEventListener("input", (e) => {
+        state.bpm = parseInt(e.target.value, 10);
+        document.getElementById("bpmVal").textContent = state.bpm;
+      });
+
+      document.querySelectorAll(".filter-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.filter = btn.dataset.filter;
+          document.querySelectorAll(".filter-btn").forEach(b => b.classList.toggle("active", b === btn));
+          renderWorkspace();
+        });
+      });
+
+      document.getElementById("btnReport").addEventListener("click", openReportModal);
+      document.getElementById("modalCloseBtn").addEventListener("click", closeModal);
+      document.getElementById("modalBackdrop").addEventListener("click", (e) => {
+        if (e.target.id === "modalBackdrop") closeModal();
+      });
+
+      // Keyboard shortcuts
+      document.addEventListener("keydown", (e) => {
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA") {
+          if (e.key === "Escape") e.target.blur();
+          return;
+        }
+        if (e.key === "Escape") {
+          closeModal();
+          stopPlayback();
+          return;
+        }
+        const visible = getFilteredSystems();
+        const curIdx = visible.findIndex(s => s.id === state.activeSysId);
+        const curSys = curIdx >= 0 ? visible[curIdx] : visible[0];
+        if (!curSys) return;
+
+        if (e.key === "1") {
+          e.preventDefault();
+          setSysVerdict(curSys.id, "ok", true);
+        } else if (e.key === "2") {
+          e.preventDefault();
+          setSysVerdict(curSys.id, "error", true);
+        } else if (e.key === "3") {
+          e.preventDefault();
+          setSysVerdict(curSys.id, "check", true);
+        } else if (e.key === " ") {
+          e.preventDefault();
+          if (state.playing && state.playing.sysId === curSys.id) stopPlayback();
+          else playMeasures(curSys.measures, curSys.id);
+        } else if (e.key === "ArrowRight" || e.key === "j" || e.key === "J") {
+          e.preventDefault();
+          if (curIdx + 1 < visible.length) selectSystem(visible[curIdx + 1].id);
+        } else if (e.key === "ArrowLeft" || e.key === "k" || e.key === "K") {
+          e.preventDefault();
+          if (curIdx > 0) selectSystem(visible[curIdx - 1].id);
+        } else if (e.key === "z" || e.key === "Z") {
+          e.preventDefault();
+          openZoomModal(curSys);
+        }
+      });
+
+      // Initial workspace already rendered by loadPiece()
+    }
+
+    boot();
+  </script>
+</body>
+</html>
