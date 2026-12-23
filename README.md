@@ -7,6 +7,8 @@
 **Turns scans of old printed books into MusicXML and MIDI.**
 The most accurate reader of dombra sheet music we have tested.
 
+**[See and hear it on the website](https://azamaperdeev05.github.io/mula/)** (in Kazakh)
+
 ![Real books: 83% of hard bars right](https://img.shields.io/badge/real%20books-83%25%20of%20hard%20bars%20right-257de0?style=flat-square)
 ![Grace notes found: 31 of 39](https://img.shields.io/badge/grace%20notes-31%20of%2039%20found-257de0?style=flat-square)
 ![Triplets: 22 of 25 bars right](https://img.shields.io/badge/triplets-22%20of%2025%20bars%20right-257de0?style=flat-square)
@@ -113,7 +115,7 @@ staves, and real grace notes were cut out of scans. The full story, version by v
 | `omr_review_app/` | Review site in the browser |
 | `benchmarks/` | Tests and results |
 | `dombra_dataset/` | The 31 locked test staves with their correct scores |
-| `docs/` | Development history and pictures |
+| `docs/` | Website, development history and pictures |
 
 Run all tests with `./run_tests.sh`. What comes next is in [`ROADMAP.md`](ROADMAP.md).
 

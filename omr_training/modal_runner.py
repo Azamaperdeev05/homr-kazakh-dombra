@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Modal GPU runner for `homr-kazakh-dombra` (parallel L4 mining, A100-40GB BF16 training, L4 world bench).
+Modal GPU runner for `mula` (parallel L4 mining, A100-40GB BF16 training, L4 world bench).
 
 Usage:
   uvx --python 3.12 --from modal modal run omr_training/modal_runner.py --mode mine --shards 4
@@ -164,7 +164,7 @@ def mine_shard_remote(
     if os.path.exists("/content/noisy_student_mined.zip"):
         os.remove("/content/noisy_student_mined.zip")
 
-    url = f"https://github.com/Azamaperdeev05/homr-kazakh-dombra/releases/download/{weights_tag}/{weights_asset}"
+    url = f"https://github.com/Azamaperdeev05/mula/releases/download/{weights_tag}/{weights_asset}"
     print(f"[shard {shard_idx}] Fetching weights from {url}", flush=True)
     subprocess.run(["curl", "-fL", "--retry", "3", "-o", "/tmp/weights.zip", url], check=True)
     with zipfile.ZipFile("/tmp/weights.zip") as zf:
@@ -241,7 +241,7 @@ def mine_al_shard_remote(
     v7_vol_cache = "/vol/cache/homr_dombra_v7_bundle.zip"
     if not os.path.isfile(v7_vol_cache):
         os.makedirs(os.path.dirname(v7_vol_cache), exist_ok=True)
-        v7_url = "https://github.com/Azamaperdeev05/homr-kazakh-dombra/releases/download/v7.0.0/homr_dombra_v7_bundle.zip"
+        v7_url = "https://github.com/Azamaperdeev05/mula/releases/download/v7.0.0/homr_dombra_v7_bundle.zip"
         print(f"[al-shard {shard_idx}] Caching v7 weights -> {v7_vol_cache}...", flush=True)
         subprocess.run(["curl", "-fL", "--retry", "3", "-o", v7_vol_cache, v7_url], check=True)
         vol.commit()
@@ -517,7 +517,7 @@ def eval_locked_remote(versions: list[str], locked_zip_vol_path: str = "eval/loc
     os.makedirs("/vol/cache", exist_ok=True)
     v7_zip = "/vol/cache/homr_dombra_v7_bundle.zip"
     if not os.path.isfile(v7_zip):
-        url = "https://github.com/Azamaperdeev05/homr-kazakh-dombra/releases/download/v7.0.0/homr_dombra_v7_bundle.zip"
+        url = "https://github.com/Azamaperdeev05/mula/releases/download/v7.0.0/homr_dombra_v7_bundle.zip"
         print(f"[eval-locked] Caching v7 weights from {url}...", flush=True)
         subprocess.run(["curl", "-fL", "--retry", "3", "-o", v7_zip, url], check=True)
         vol.commit()

@@ -21,7 +21,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Download the mula weights from GitHub Releases")
-    parser.add_argument("--repo", default="Azamaperdeev05/homr-kazakh-dombra")
+    parser.add_argument("--repo", default="Azamaperdeev05/mula")
     parser.add_argument("--tag", default="mula")
     parser.add_argument("--asset", default="mula.zip")
     parser.add_argument("--out-dir", default=os.path.join(REPO_ROOT, "models", "mula"))

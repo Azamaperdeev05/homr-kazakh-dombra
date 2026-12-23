@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Phase-2 Active Learning utilities for `homr-kazakh-dombra`.
+Phase-2 Active Learning utilities for `mula`.
 
 Provides pure-Python (stdlib-only) helpers used across Modal mining, local CLI tools,
 and `omr_review_app/server.py`:
