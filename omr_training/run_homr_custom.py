@@ -600,6 +600,11 @@ def main() -> None:
     beam_str, homr_args = _extract_opt(homr_args, "--beam-size", "1")
     beam_size = max(1, int(beam_str or "1"))
     unc_json, homr_args = _extract_opt(homr_args, "--uncertainty-json", None)
+    meter_tuplets, homr_args = _extract_flag(homr_args, "--meter-tuplets")
+    staff_repair, homr_args = _extract_flag(homr_args, "--staff-repair")
+    heal_lines, homr_args = _extract_flag(homr_args, "--heal-lines")
+    second_weights, homr_args = _extract_opt(homr_args, "--second-weights", None)
+    tokens_json, homr_args = _extract_opt(homr_args, "--dump-tokens", None)
 
     if not os.path.isdir(weights_dir):
         raise SystemExit(f"Weights directory not found: {weights_dir}")
@@ -622,6 +627,8 @@ def main() -> None:
 
     def patched_init(self):
         orig_init(self)
+        names = ("encoder_path", "decoder_path", "encoder_path_fp16", "decoder_path_fp16")
+        self.original = {n: getattr(self, n) for n in names}  # homr's own weights, for the second reader
         if enc_fp16:
             self.encoder_path_fp16 = enc_fp16
         if dec_fp16:
@@ -640,7 +647,7 @@ def main() -> None:
         orig_enc_init = enc_mod.Encoder.__init__
 
         def patched_enc_init(self, config):
-            if not config.use_gpu_inference and not config.use_coreml_encoder:
+            if not config.use_gpu_inference and not config.use_coreml_encoder and "_fp16" in config.filepaths.encoder_path:
                 self.use_gpu = False
                 self.encoder = ort.InferenceSession(
                     config.filepaths.encoder_path_fp16,
@@ -661,7 +668,7 @@ def main() -> None:
         orig_get_decoder = dec_mod.get_decoder
 
         def patched_get_decoder(config):
-            if not config.use_gpu_inference:
+            if not config.use_gpu_inference and "_fp16" in config.filepaths.decoder_path:
                 sess = ort.InferenceSession(
                     config.filepaths.decoder_path_fp16,
                     providers=["CPUExecutionProvider"],
@@ -684,14 +691,41 @@ def main() -> None:
 
     homr_main.default_config = cfg_mod.default_config
 
+    # 4. Fixes around the model (homr_fixes.py)
+    token_log: list[dict] = []
+    if meter_tuplets or staff_repair or heal_lines or tokens_json or second_weights:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import homr_fixes
+
+        if meter_tuplets:
+            homr_fixes.install_meter_tuplets()
+        if staff_repair or heal_lines:
+            homr_fixes.install_staff_repair(heal=heal_lines)
+            homr_fixes.install_single_staves()
+        if tokens_json:
+            homr_fixes.install_token_dump(token_log)
+        if second_weights:  # a folder with ONNX files, or "stock" for the original homr weights
+            paths = None
+            if second_weights != "stock":
+                found = {(part, fp16): _find_onnx(os.path.abspath(second_weights), f"{part}_", want_fp16=fp16)
+                         for part in ("encoder", "decoder") for fp16 in (True, False)}
+                if any(not found[part, True] and not found[part, False] for part in ("encoder", "decoder")):
+                    raise SystemExit(f"Missing encoder_*.onnx or decoder_*.onnx in {second_weights}")
+                paths = {f"{part}_path": found[part, False] or found[part, True] for part in ("encoder", "decoder")}
+                paths |= {f"{part}_path_fp16": found[part, True] or found[part, False] for part in ("encoder", "decoder")}
+            homr_fixes.install_second_reader(paths, [log for log in (uncertainty_log, token_log) if log is not None])
+
     print(
         f"[homr-custom] Weights={os.path.basename(weights_dir)} | "
         f"auto_restore={auto_restore} | constrained={constrained} | dombra_mode={dombra_mode} | "
-        f"beam={beam_size} | tta={use_tta}",
+        f"beam={beam_size} | tta={use_tta} | meter_tuplets={meter_tuplets} | staff_repair={staff_repair} | "
+        f"second={os.path.basename(os.path.normpath(second_weights)) if second_weights else None}",
         flush=True,
     )
 
     def _flush_uncertainty() -> None:
+        if tokens_json:
+            homr_fixes.save_tokens(token_log, tokens_json)
         if unc_json and uncertainty_log is not None:
             os.makedirs(os.path.dirname(os.path.abspath(unc_json)), exist_ok=True)
             with open(unc_json, "w", encoding="utf-8") as uf:

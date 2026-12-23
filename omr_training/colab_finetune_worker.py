@@ -74,26 +74,103 @@ PROFILE_WEIGHTS_BY_LEVEL = {
 }
 
 
+# v14 ("hardMix" packs): the same damage plus print whose beams and note heads ran together, tiny bitmaps, and lines
+# redrawn by omr_training/staff_finder.py, because that is what the model is given now when a scan has broken lines.
+HARD_PROFILES = [*PROFILES, "filled_ink", "tiny_bitmap"]
+HARD_WEIGHTS_BY_LEVEL = {
+    None: [0.22, 0.20, 0.14, 0.10, 0.06, 0.03, 0.17, 0.08],
+    1: [0.05, 0.08, 0.13, 0.18, 0.24, 0.22, 0.06, 0.04],
+    2: [0.16, 0.17, 0.17, 0.14, 0.08, 0.05, 0.15, 0.08],
+    3: [0.28, 0.20, 0.12, 0.05, 0.02, 0.00, 0.23, 0.10],
+}
+
+
+def staff_line_mask(gray: np.ndarray) -> np.ndarray:
+    """Rows of a clean render that are staff lines, as a 0/255 picture."""
+    ink = gray < 150
+    inside = np.where(ink.any(0))[0]
+    mask = np.zeros_like(gray)
+    if len(inside) < 50:
+        return mask
+    a, b = inside[0], inside[-1] + 1
+    rows = ink[:, a:b].mean(1) > 0.7
+    mask[rows, a:b] = 255
+    return mask
+
+
 def apply_dynamic_kazakh_pdf_twin(
     gray: np.ndarray,
     rng: random.Random,
     rng_np: np.random.Generator,
     textures: list[np.ndarray],
     level: int | None = None,
+    hard: bool = False,
 ) -> np.ndarray:
     """
+    With `hard`, also the damage of HARD_PROFILES and staff lines redrawn over it.
     Fast OpenCV/NumPy on-the-fly Kazakh PDF-Twin degradation + real Kazakh book paper texture compositing.
     Produces a fresh realistic scan variation on every single epoch.
     Returns 3-channel uint8 BGR image ready for homr canvas placement.
     """
     h, w = gray.shape[:2]
+    lines, space = None, 13.0
+    if hard:
+        lines = staff_line_mask(gray)
+        rows = np.where(lines.any(1))[0]
+        if len(rows) > 5:  # damage grows with the size of the print, so that small notes stay readable
+            space = float(np.clip((rows[-1] - rows[0]) / 4, 6, 30))
 
     # 1. Slight scan rotation (-1.5 to +1.5 deg) & subtle vertical/horizontal scale jitter
     if rng.random() < 0.80:
         angle = rng.uniform(-1.5, 1.5)
         M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
         gray = cv2.warpAffine(gray, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=255)
+        if lines is not None:
+            lines = cv2.warpAffine(lines, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
+    if hard:
+        profile = rng.choices(HARD_PROFILES, weights=HARD_WEIGHTS_BY_LEVEL.get(level, HARD_WEIGHTS_BY_LEVEL[None]), k=1)[0]
+        if space < 9 and profile in ("filled_ink", "harsh_1bit_inkbleed", "thick_press") and rng.random() < 0.8:
+            profile = "soft_scan"  # small print under heavy ink cannot be read by anyone
+        if profile in ("filled_ink", "tiny_bitmap"):
+            out = _heavy_print(gray, profile, rng, rng_np, space)
+        else:
+            out = _scan_damage(gray, profile, rng, rng_np, textures)
+        if profile in ("broken_toner_faded", "low_res_photocopy", "tiny_bitmap") and rng.random() < 0.5:
+            out[lines > 100] = np.minimum(out[lines > 100], rng.randint(0, 60))
+        return out
+
+    profile = rng.choices(PROFILES, weights=PROFILE_WEIGHTS_BY_LEVEL.get(level, PROFILE_WEIGHTS_BY_LEVEL[None]), k=1)[0]
+    return _scan_damage(gray, profile, rng, rng_np, textures)
+
+
+def _heavy_print(gray: np.ndarray, profile: str, rng: random.Random, rng_np: np.random.Generator, space: float) -> np.ndarray:
+    """Ink that filled the gaps between beams and between the heads of a second, or a scan of very few pixels."""
+    h, w = gray.shape[:2]
+    if profile == "filled_ink":
+        black = (gray < rng.uniform(150, 200)).astype(np.uint8)
+        k = max(2, int(round(space * rng.uniform(0.2, 0.4))))  # the gap between two beams is a quarter of a staff space
+        black = cv2.morphologyEx(black, cv2.MORPH_CLOSE, np.ones((k, max(2, k - 1)), np.uint8))
+        if space > 10 and rng.random() < 0.6:
+            black = cv2.dilate(black, np.ones((2, 2), np.uint8))
+        arr = cv2.GaussianBlur(255.0 * (1 - black.astype(np.float32)), (3, 3), rng.uniform(0.5, 1.1))
+        arr += rng_np.normal(0, rng.uniform(8.0, 26.0), arr.shape).astype(np.float32)
+        out = np.where(arr < rng.uniform(110, 170), 0, 255).astype(np.uint8)
+    else:
+        scale = min(0.75, max(rng.uniform(0.34, 0.48), rng.uniform(4.6, 6.0) / space))
+        small = cv2.resize(gray, (int(w * scale), max(24, int(h * scale))), interpolation=cv2.INTER_AREA).astype(np.float32)
+        small += rng_np.normal(0, rng.uniform(3.0, 9.0), small.shape).astype(np.float32)
+        bit = np.where(small < rng.uniform(170, 215), 0, 255).astype(np.uint8)
+        out = cv2.resize(bit, (w, h), interpolation=cv2.INTER_NEAREST)
+    out[rng_np.random(out.shape) < rng.uniform(0.0002, 0.0012)] = 0
+    return cv2.cvtColor(out, cv2.COLOR_GRAY2BGR)
+
+
+def _scan_damage(
+    gray: np.ndarray, profile: str, rng: random.Random, rng_np: np.random.Generator, textures: list[np.ndarray],
+) -> np.ndarray:
+    """Paper texture plus one of PROFILES."""
+    h, w = gray.shape[:2]
     # 2. Composite an authentic blank Kazakh book paper/scanner texture (60% probability)
     if textures and rng.random() < 0.60:
         tex = rng.choice(textures)
@@ -105,9 +182,7 @@ def apply_dynamic_kazakh_pdf_twin(
         tex_blend = (255.0 * (1.0 - alpha) + tex_r.astype(np.float32) * alpha) / 255.0
         gray = np.clip(gray.astype(np.float32) * tex_blend, 0, 255).astype(np.uint8)
 
-    # 3. Choose Kazakh PDF scan degradation profile (weighted toward hardest real failure modes!)
-    profile = rng.choices(PROFILES, weights=PROFILE_WEIGHTS_BY_LEVEL.get(level, PROFILE_WEIGHTS_BY_LEVEL[None]), k=1)[0]
-
+    # 3. The degradation profile itself
     if profile == "broken_toner_faded":
         k = rng.choice([3, 3, 5])
         arr = cv2.GaussianBlur(gray, (k, k), rng.uniform(0.4, 1.0)).astype(np.float32)
@@ -183,6 +258,9 @@ class KazakhPdfTwinDataLoader:
         texture_paths: list[str] | None = None,
         levels: dict[str, int] | None = None,
         stage_file: str | None = None,
+        clean_real_aug: bool = True,
+        hard: bool = False,
+        bends: bool = False,
     ) -> None:
         self.corpus_list = []
         for entry in corpus_list:
@@ -194,6 +272,9 @@ class KazakhPdfTwinDataLoader:
         if self.cache_dir:
             os.makedirs(self.cache_dir, exist_ok=True)
         self.dynamic_degrade = dynamic_degrade
+        self.clean_real_aug = clean_real_aug
+        self.hard = hard
+        self.bends = bends
         self.texture_paths = texture_paths or []
         self._textures_cache: list[np.ndarray] | None = None
         # Curriculum: synthetic samples above the current stage are swapped for an unlocked one.
@@ -214,8 +295,14 @@ class KazakhPdfTwinDataLoader:
             loaded = []
             for tp in self.texture_paths:
                 im = cv2.imread(tp, cv2.IMREAD_GRAYSCALE)
+                if im is not None and self.hard and float((im < 110).mean()) > 0.002:
+                    continue  # this "blank" paper still has a title or notes on it, which would cover the music
                 if im is not None:
                     loaded.append(im)
+            if self.bends:
+                from train_helpers import paper_textures
+
+                loaded += paper_textures(24)
             self._textures_cache = loaded
         return self._textures_cache
 
@@ -301,8 +388,12 @@ class KazakhPdfTwinDataLoader:
                 seed_val = random.randint(0, 2**31 - 1)
                 rng = random.Random(seed_val)
                 rng_np = np.random.default_rng(seed_val)
+            if self.bends and rng.random() < 0.55:
+                from train_helpers import bend_staff
+
+                gray = bend_staff(gray, rng)
             img = apply_dynamic_kazakh_pdf_twin(
-                gray, rng, rng_np, self._get_textures(), level=self.levels.get(sample_filepath)
+                gray, rng, rng_np, self._get_textures(), level=self.levels.get(sample_filepath), hard=self.hard
             )
             img = add_image_into_tr_omr_canvas(img)
             return prepare_for_tensor(img)
@@ -312,7 +403,21 @@ class KazakhPdfTwinDataLoader:
         except ValueError:
             return None
 
-        # Noisy-Student strong-student perturbation on real mined multi-book Kazakh scans
+        is_real_scan = ("/noisy_student/" in sample_filepath) or ("/real_gold/" in sample_filepath)
+        if self.clean_real_aug and is_real_scan:
+            if not self.is_validation:
+                from train_helpers import light_real_scan_augment
+
+                rng_ns = random.Random(random.randint(0, 2**31 - 1))
+                img = light_real_scan_augment(img, rng_ns)
+                if self.bends and rng_ns.random() < 0.35:
+                    from train_helpers import bend_staff
+
+                    img = cv2.cvtColor(bend_staff(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img, rng_ns), cv2.COLOR_GRAY2BGR)
+            img = add_image_into_tr_omr_canvas(img)
+            return prepare_for_tensor(img)
+
+        # Legacy augmentation path (synthetic / GrandStaff born-digital renders, or --legacy-real-aug)
         if not self.is_validation and "/noisy_student/" in sample_filepath:
             rng_ns = random.Random(random.randint(0, 2**31 - 1))
             if rng_ns.random() < 0.45:
@@ -339,7 +444,8 @@ class KazakhPdfTwinDataLoader:
         crop_info = read_crop_info(sample_filepath)
         if crop_info is not None:
             img = random_staff_crop(img, crop_info)
-        img = distort_image(img, allow_occlusions=not self.is_validation)
+        if not self.is_validation or not self.clean_real_aug:
+            img = distort_image(img, allow_occlusions=not self.is_validation)
         img = add_image_into_tr_omr_canvas(img)
 
         if self.is_validation:
@@ -408,10 +514,14 @@ def prepare_token_index(
     pack_dir: str,
     real_oversample: int = 6,
     ns_oversample: int = 2,
+    dynamic_oversample: int = 1,
     val_ratio: float = 0.12,
     replay_grandstaff: int = 0,
+    gold_val_ratio: float = 0.25,
+    synth_limit: int = 0,
     seed: int = 42,
 ):
+    from homr.circle_of_fifths import strip_naturals
     from homr.transformer.configs import default_config
     from training.omr_datasets.music_xml_parser import (
         music_xml_file_to_tokens,
@@ -442,6 +552,10 @@ def prepare_token_index(
     ns_entries = []
     ns_groups: list[str] = []
     synth_entries = []
+    val_only_entries: list[str] = []
+    val_only_groups: list[str] = []
+    variant_entries: list[str] = []  # real staves with pasted grace notes, or with rare printed ones (v15)
+    variant_groups: list[str] = []
     skipped = 0
 
     for item in manifest["samples"]:
@@ -454,7 +568,7 @@ def prepare_token_index(
             if not parts or not parts[0]:
                 skipped += 1
                 continue
-            syms = normalize_barlines_and_repeats(parts[0])
+            syms = strip_naturals(normalize_barlines_and_repeats(parts[0]))
             if not syms:
                 skipped += 1
                 continue
@@ -479,7 +593,15 @@ def prepare_token_index(
         elif src_kind == "noisy_student_real":
             ns_entries.append(entry)
             ns_groups.append(item.get("pieceId", item["sampleId"]))
+        elif src_kind == "real_val_only":
+            val_only_entries.append(entry)
+            val_only_groups.append(item.get("pieceId", item["sampleId"]))
+        elif src_kind == "real_variant":
+            variant_entries.append(entry)
+            variant_groups.append(item["pieceId"])
         else:
+            if synth_limit and len(synth_entries) >= synth_limit:
+                continue
             synth_entries.append(entry)
             if item.get("difficulty"):
                 synth_levels[img_abs] = int(item["difficulty"])
@@ -492,7 +614,7 @@ def prepare_token_index(
         test_ids |= locked_test_piece_ids(load_split_config())
     except FileNotFoundError:
         pass
-    leaked = sorted({g for g in real_groups + ns_groups if g in test_ids})
+    leaked = sorted({g for g in real_groups + ns_groups + val_only_groups + variant_groups if g in test_ids})
     if leaked:
         raise RuntimeError(f"Training pack contains locked test pieces {leaked}; rebuild it with generate_synthetic_dombra.py")
 
@@ -500,35 +622,54 @@ def prepare_token_index(
     rng.shuffle(synth_entries)
 
     # Validation holds out whole pieces (books/pages for mined staves) when there are enough of them.
-    real_train, real_val, real_mode = group_split(real_entries, real_groups, val_ratio=0.25, seed=seed)
-    ns_ratio = min(0.10, 40 / max(1, len(ns_entries)))
+    if gold_val_ratio > 0:
+        real_train, real_val, real_mode = group_split(real_entries, real_groups, val_ratio=gold_val_ratio, seed=seed)
+    else:
+        real_train, real_val, real_mode = real_entries, [], "all for training"
+    ns_ratio = min(0.10, 120 / max(1, len(ns_entries)))
     ns_train, ns_val, ns_mode = (
         group_split(ns_entries, ns_groups, val_ratio=ns_ratio, seed=seed + 1) if len(ns_entries) >= 12 else (ns_entries, [], "none")
     )
+    fixed = set(manifest.get("heldBackPieces", []))  # the pack was built around these kuis: nothing of them is in a spliced staff
+    if fixed:
+        ns_train = [e for e, g in zip(ns_entries, ns_groups) if g not in fixed]
+        ns_val, ns_mode = [e for e, g in zip(ns_entries, ns_groups) if g in fixed], "kuis named by the pack"
     print(f"[split] real_gold val split: {real_mode}; noisy_student val split: {ns_mode}", flush=True)
 
-    n_synth_val = max(4, min(250, int(round(len(synth_entries) * val_ratio)))) if len(synth_entries) >= 10 else 0
+    held_back = {g for e, g in zip(ns_entries, ns_groups) if e in set(ns_val)} | set(val_only_groups)
+    variant_train = [e for e, g in zip(variant_entries, variant_groups) if g not in held_back]
+    variant_val = [e for e, g in zip(variant_entries, variant_groups) if g in held_back][:40]
+    n_synth_val = max(4, min(250, int(round(len(synth_entries) * val_ratio)), 160)) if len(synth_entries) >= 10 else 0
     synth_val = synth_entries[:n_synth_val]
     synth_train = synth_entries[n_synth_val:]
 
     replay_entries = prepare_grandstaff_replay(replay_grandstaff, os.path.join(pack_dir, "grandstaff_replay"))
 
+    from train_helpers import boost_dynamic_entries
+
+    dyn_extra, n_dyn_staves = boost_dynamic_entries(real_train + ns_train, dynamic_oversample)
     train_list = (
         synth_train
         + (real_train * max(1, real_oversample))
         + (ns_train * max(1, ns_oversample))
+        + variant_train
+        + dyn_extra
         + replay_entries
     )
-    real_val_all = real_val + ns_val
-    val_list = real_val_all + synth_val
+    shared = sorted(set(val_only_groups) & set(real_groups + ns_groups))
+    if shared:
+        raise RuntimeError(f"Validation-only staves share kuis with the training data: {shared[:5]}")
+    real_val_all = real_val + ns_val + val_only_entries
+    val_list = real_val_all + variant_val + synth_val
     rng.shuffle(train_list)
 
     dynamic_degrade = bool(manifest.get("dynamicDegrade", False))
     print(
         f"[data] Converted: real_gold={len(real_entries)} (train={len(real_train)}x{real_oversample}, val={len(real_val)}), "
         f"noisy_student={len(ns_entries)} (train={len(ns_train)}x{ns_oversample}, val={len(ns_val)}), "
-        f"synth={len(synth_entries)} (train={len(synth_train)}, val={len(synth_val)}), "
-        f"replay_grandstaff={len(replay_entries)}, textures={len(texture_paths)}, dynamic={dynamic_degrade}, skipped={skipped}",
+        f"dynamic_boost={n_dyn_staves}x{dynamic_oversample} (+{len(dyn_extra)}), "
+        f"synth={len(synth_entries)} (train={len(synth_train)}, val={len(synth_val)}), real_val_only={len(val_only_entries)}, "
+        f"real_variants={len(variant_entries)} (train={len(variant_train)}, val={len(variant_val)}), replay_grandstaff={len(replay_entries)}, textures={len(texture_paths)}, dynamic={dynamic_degrade}, skipped={skipped}",
         flush=True,
     )
     return train_list, val_list, real_val_all, dynamic_degrade, texture_paths, len(replay_entries), len(ns_entries), synth_levels
@@ -650,13 +791,43 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=12)
     parser.add_argument("--grad-accum", type=int, default=2)
     parser.add_argument("--real-oversample", type=int, default=6)
+    parser.add_argument("--gold-val-ratio", type=float, default=0.25, help="Share of human-checked staves kept for validation (0: train on all)")
+    parser.add_argument("--synth-limit", type=int, default=0, help="Use only the first N synthetic staves of the pack (0: all)")
     parser.add_argument("--ns-oversample", type=int, default=2, help="Oversample multiplier for mined real Noisy-Student staves")
+    parser.add_argument(
+        "--dynamic-oversample", type=int, default=1,
+        help="Extra oversample factor for real training staves containing dynamic_* tokens (protects against zero-dynamic replay)",
+    )
     parser.add_argument("--replay-grandstaff", type=int, default=450, help="Leak-free classical GrandStaff replay count")
     parser.add_argument("--ss-end-prob", type=float, default=0.78, help="Scheduled sampling final teacher-forcing prob")
     parser.add_argument("--no-model-soup", action="store_true")
     parser.add_argument("--mps-bf16", action="store_true", help="Enable bfloat16 mixed precision on Apple Silicon MPS")
     parser.add_argument("--freeze-backbone", action="store_true")
+    parser.add_argument(
+        "--freeze-encoder-stages", type=int, default=2,
+        help="Freeze ConvNeXt stem + stages.0..N-1 to protect low-level staff/note detectors (0 disables)",
+    )
+    parser.add_argument(
+        "--legacy-real-aug", action="store_true",
+        help="Re-enable legacy distort_image (CoarseDropout + Augraphy) on real scans and validation",
+    )
+    parser.add_argument(
+        "--select-by", choices=("autoreg", "token_acc"), default="autoreg",
+        help="Select best checkpoint / soup / WiSE-FT alpha by free-running autoregressive NED or teacher-forced token acc",
+    )
+    parser.add_argument(
+        "--autoreg-val-samples", type=int, default=48,
+        help="Max real validation staves evaluated with free-running model.generate() per candidate",
+    )
+    parser.add_argument(
+        "--autoreg-synth-samples", type=int, default=0,
+        help="Also score this many damaged synthetic validation staves when picking a checkpoint (robustness to worn scans)",
+    )
     parser.add_argument("--skip-onnx", action="store_true")
+    parser.add_argument("--init-from", default="", help="Start from this fine-tuned .pth instead of pretrained 617 (the collapse gate still compares with 617)")
+    parser.add_argument("--train-only", action="store_true", help="Stop after training; pick the checkpoint later on a cheaper GPU with --finalize-from-checkpoints")
+    parser.add_argument("--baseline-cache", default="", help="JSON file that keeps the free-running result of pretrained 617 on this pack")
+    parser.add_argument("--wise-base", default="", help="Blend the result with this .pth instead of pretrained 617")
     parser.add_argument(
         "--wise-ft-alphas", default="0.5,0.7,0.85,1.0",
         help="WiSE-FT: comma-separated alphas to interpolate with pretrained 617, picked on real val ('' disables)",
@@ -665,6 +836,10 @@ def main() -> None:
     parser.add_argument(
         "--finalize-from-checkpoints", action="store_true",
         help="Skip training: load the best saved Trainer checkpoint from --out-dir and run soup, WiSE-FT and export",
+    )
+    parser.add_argument(
+        "--autoreg-only", default="",
+        help="With --finalize-from-checkpoints: comma-separated checkpoints to score (others were scored before and lost)",
     )
     args = parser.parse_args()
 
@@ -687,7 +862,10 @@ def main() -> None:
         args.pack_dir,
         real_oversample=args.real_oversample,
         ns_oversample=args.ns_oversample,
+        dynamic_oversample=args.dynamic_oversample,
         replay_grandstaff=args.replay_grandstaff,
+        gold_val_ratio=args.gold_val_ratio,
+        synth_limit=args.synth_limit,
     )
     if not train_list or not val_list:
         raise RuntimeError(f"Insufficient training data: train={len(train_list)}, val={len(val_list)}")
@@ -718,22 +896,44 @@ def main() -> None:
 
         print(f"[curriculum] synthetic difficulty levels: {dict(Counter(synth_levels.values()))}; "
               "stage = epoch + 1 (level <= stage unlocked)", flush=True)
+    clean_real_aug = not args.legacy_real_aug
+    with open(os.path.join(args.pack_dir, "pack_manifest.json"), "r", encoding="utf-8") as mf:
+        pack_meta = json.load(mf)
+        hard_mix, bends = bool(pack_meta.get("hardMix")), bool(pack_meta.get("bends"))
     train_ds = KazakhPdfTwinDataLoader(
         train_list, config, is_validation=False, dynamic_degrade=dynamic_degrade, texture_paths=texture_paths,
-        levels=synth_levels, stage_file=stage_file,
+        levels=synth_levels, stage_file=stage_file, clean_real_aug=clean_real_aug, hard=hard_mix, bends=bends,
     )
     val_ds = KazakhPdfTwinDataLoader(
         val_list, config, is_validation=True, cache_dir=os.path.join(args.out_dir, "val_cache"),
         dynamic_degrade=dynamic_degrade, texture_paths=texture_paths, levels=synth_levels,
+        clean_real_aug=clean_real_aug, hard=hard_mix, bends=bends,
     )
     real_val_ds = (
         KazakhPdfTwinDataLoader(
             real_val, config, is_validation=True, cache_dir=os.path.join(args.out_dir, "real_val_cache"),
-            dynamic_degrade=False,
+            dynamic_degrade=False, clean_real_aug=clean_real_aug,
         )
         if real_val
         else None
     )
+
+    # Free-running selection set: real validation staves first, then damaged synthetic ones.
+    autoreg_ds, autoreg_real = None, 0
+    if real_val:
+        n_real = len(real_val)
+        n_max = args.autoreg_val_samples
+        keep = range(n_real) if n_max <= 0 or n_real <= n_max else [int(round(i * (n_real - 1) / (n_max - 1))) for i in range(n_max)]
+        autoreg_list = [real_val[i] for i in keep]
+        autoreg_real = len(autoreg_list)
+        if args.autoreg_synth_samples > 0:
+            known = set(real_val)
+            autoreg_list += [e for e in val_list if "/synthetic/" not in e and e not in known]  # real staves with pasted grace notes
+        autoreg_list += [e for e in val_list if "/synthetic/" in e][: max(0, args.autoreg_synth_samples)]
+        autoreg_ds = KazakhPdfTwinDataLoader(
+            autoreg_list, config, is_validation=True, cache_dir=os.path.join(args.out_dir, "autoreg_cache"),
+            dynamic_degrade=dynamic_degrade, texture_paths=texture_paths, levels=synth_levels, clean_real_aug=clean_real_aug, hard=hard_mix, bends=bends,
+        )
 
     use_cuda = torch.cuda.is_available()
     use_mps = (not use_cuda) and hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
@@ -744,9 +944,21 @@ def main() -> None:
         model.to(mps_dev)
         if hasattr(model, "decoder") and hasattr(model.decoder, "device"):
             model.decoder.device = mps_dev
+    frozen_params, trainable_params = 0, sum(p.numel() for p in model.parameters() if p.requires_grad)
     if args.freeze_backbone and hasattr(model, "freeze_backbone"):
-        print("[model] Freezing encoder ConvNeXt backbone", flush=True)
+        print("[model] Freezing full encoder ConvNeXt backbone", flush=True)
         model.freeze_backbone()
+        frozen_params = sum(p.numel() for p in model.parameters() if not p.requires_grad)
+        trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    elif args.freeze_encoder_stages > 0:
+        from train_helpers import freeze_encoder_stages
+
+        frozen_params, trainable_params = freeze_encoder_stages(model, args.freeze_encoder_stages)
+        print(
+            f"[model] Froze ConvNeXt stem + stages.0..{args.freeze_encoder_stages - 1} "
+            f"(frozen={frozen_params:,}, trainable={trainable_params:,})",
+            flush=True,
+        )
 
     use_bf16 = (use_cuda and torch.cuda.get_device_capability(0)[0] >= 8) or (use_mps and args.mps_bf16)
     use_fp16 = use_cuda and not use_bf16
@@ -873,6 +1085,58 @@ def main() -> None:
         metrics["eval_num_samples"] = len(ds)
         return metrics
 
+    from train_helpers import (
+        choose_autoreg_candidate,
+        count_new_collapses,
+        normalized_symbol_edit_distance,
+        summarize_autoreg_eval,
+    )
+    from training.transformer.training_vocabulary import read_tokens as _read_tokens
+
+    def _eval_autoreg(ds, label: str = "") -> dict | None:
+        if ds is None or len(ds) == 0:
+            return None
+        dev = next(model.parameters()).device
+        was_training = model.training
+        model.eval_mode()
+        neds: list[float] = []
+        truncs: list[bool] = []
+        t_ar = time.time()
+        try:
+            with torch.no_grad():
+                for idx in range(len(ds)):
+                    item = ds[idx]
+                    x = item["inputs"].float().unsqueeze(0).to(dev)
+                    pred_syms = model.generate(x)
+                    gt_syms = _read_tokens(ds.corpus_list[idx]["tokens"])
+                    neds.append(normalized_symbol_edit_distance(pred_syms, gt_syms))
+                    truncs.append(len(pred_syms) >= config.max_seq_len - 2)
+        finally:
+            if was_training:
+                model.train()
+        summary_ar = summarize_autoreg_eval(neds, truncs)
+        summary_ar["runtimeSec"] = round(time.time() - t_ar, 1)
+        summary_ar["neds"] = [round(x, 4) for x in neds]
+        summary_ar["meanNedReal"] = round(sum(neds[:autoreg_real]) / max(1, autoreg_real), 5)
+        if len(neds) > autoreg_real:
+            summary_ar["meanNedSynthetic"] = round(sum(neds[autoreg_real:]) / (len(neds) - autoreg_real), 5)
+        summary_ar["newCollapses"] = count_new_collapses(autoreg_baseline, summary_ar, autoreg_real)
+        if label:
+            print(
+                f"[autoreg] {label}: meanNed={summary_ar['meanNed']*100:.2f}% | "
+                f"median={summary_ar['medianNed']*100:.2f}% | max={summary_ar['maxNed']*100:.2f}% | "
+                f"severe={summary_ar['severeCount']}/{summary_ar['numSamples']} | new_collapses={summary_ar['newCollapses']} | "
+                f"real={summary_ar['meanNedReal']*100:.2f}% synth={summary_ar.get('meanNedSynthetic', 0)*100:.2f}% | "
+                f"trunc={summary_ar['truncatedCount']} ({summary_ar['runtimeSec']}s)",
+                flush=True,
+            )
+        return summary_ar
+
+    use_autoreg = args.select_by == "autoreg" and autoreg_ds is not None and autoreg_real >= 4
+    autoreg_baseline = None
+    autoreg_candidates: dict[str, dict] = {}
+    autoreg_wise: dict[str, dict] = {}
+
     base_metrics = base_real = None
     train_result = None
     if args.finalize_from_checkpoints:
@@ -884,6 +1148,17 @@ def main() -> None:
         )
         if not ckpts:
             raise RuntimeError(f"--finalize-from-checkpoints: no checkpoints in {run_dir}")
+        if use_autoreg:  # the collapse gate needs the pretrained model's own result
+            key = [os.path.basename(e["image"]) for e in autoreg_ds.corpus_list]
+            if args.baseline_cache and os.path.isfile(args.baseline_cache):
+                with open(args.baseline_cache, "r", encoding="utf-8") as bf:
+                    cached = json.load(bf)
+                autoreg_baseline = cached["result"] if cached["staves"] == key else None
+            if autoreg_baseline is None:
+                autoreg_baseline = _eval_autoreg(autoreg_ds, label="baseline_617")
+                if args.baseline_cache:
+                    with open(args.baseline_cache, "w", encoding="utf-8") as bf:
+                        json.dump({"staves": key, "result": autoreg_baseline}, bf)
         best = ckpts[-1]
         state_p = os.path.join(ckpts[-1], "trainer_state.json")
         if os.path.isfile(state_p):
@@ -892,6 +1167,15 @@ def main() -> None:
                 best = os.path.join(run_dir, os.path.basename(best))
         model.load_state_dict(load_safetensors(os.path.join(best, "model.safetensors"), device="cpu"), strict=True)
         print(f"[finalize] Loaded best checkpoint {best}; skipping baseline evaluation and training", flush=True)
+    elif args.train_only:
+        if args.init_from:
+            model.load_state_dict(torch.load(args.init_from, map_location="cpu", weights_only=True), strict=True)
+            print(f"[model] Starting from {args.init_from}", flush=True)
+        print(f"\n=== TRAINING ONLY ({len(train_ds)} train, {len(val_ds)} val, {args.epochs} epochs) ===", flush=True)
+        trainer.train()
+        print("[train-only] done; checkpoints in", run_dir, flush=True)
+        distribute.destroy()
+        return
     else:
         print("\n=== STEP 1: BASELINE EVALUATION (pretrained pytorch_model_617 BEFORE fine-tuning) ===", flush=True)
         base_metrics = _eval_on(val_ds)
@@ -899,6 +1183,12 @@ def main() -> None:
         base_real = _eval_on(real_val_ds)
         if base_real:
             print("Baseline REAL Kazakh val metrics:", json.dumps(base_real, indent=2), flush=True)
+        if use_autoreg:
+            try:
+                autoreg_baseline = _eval_autoreg(autoreg_ds, label="baseline_617")
+            except Exception as e:
+                print(f"[autoreg] WARNING: free-running generate() failed ({e}); falling back to token_acc selection", flush=True)
+                use_autoreg = False
 
         print(
             f"\n=== STEP 2: FINE-TUNING ({len(train_ds)} train, {len(val_ds)} val, real_val={len(real_val_ds) if real_val_ds else 0}, {args.epochs} epochs) ===",
@@ -919,8 +1209,57 @@ def main() -> None:
     soup_real = None
     soup_ckpts: list[str] = []
 
+    soup_state = None
     if not args.no_model_soup:
         soup_state, soup_ckpts = average_top_checkpoints(run_dir, top_k=3)
+
+    if use_autoreg:
+        from safetensors.torch import load_file as load_safetensors
+
+        print("\n=== STEP 3b: FREE-RUNNING AUTOREGRESSIVE CHECKPOINT & SOUP SELECTION ===", flush=True)
+        cand_states: dict[str, dict[str, torch.Tensor]] = {}
+        ckpt_dirs = sorted(
+            glob.glob(os.path.join(run_dir, "checkpoint-*")),
+            key=lambda p: int(os.path.basename(p).split("-")[-1]) if os.path.basename(p).split("-")[-1].isdigit() else 0,
+        )
+        for cdir in ckpt_dirs:
+            cname = os.path.basename(cdir)
+            if args.autoreg_only and cname not in args.autoreg_only.split(","):
+                continue
+            sf = os.path.join(cdir, "model.safetensors")
+            pt = os.path.join(cdir, "pytorch_model.bin")
+            if os.path.isfile(sf):
+                sd = load_safetensors(sf, device="cpu")
+            elif os.path.isfile(pt):
+                sd = torch.load(pt, map_location="cpu", weights_only=True)
+            else:
+                continue
+            model.load_state_dict(sd, strict=True)
+            autoreg_candidates[cname] = _eval_autoreg(autoreg_ds, label=cname)
+            cand_states[cname] = sd
+        if not cand_states:
+            model.load_state_dict(best_single_state, strict=True)
+            autoreg_candidates["best_single"] = _eval_autoreg(autoreg_ds, label="best_single")
+            cand_states["best_single"] = best_single_state
+        if soup_state:
+            model.load_state_dict(soup_state, strict=True)
+            soup_metrics = _eval_on(val_ds)
+            soup_real = _eval_on(real_val_ds)
+            autoreg_candidates["model_soup_top3"] = _eval_autoreg(autoreg_ds, label="model_soup_top3")
+            cand_states["model_soup_top3"] = soup_state
+
+        chosen_variant = choose_autoreg_candidate(autoreg_candidates, tolerance=0.0)
+        model.load_state_dict(cand_states[chosen_variant], strict=True)
+        print(
+            f"[autoreg] SELECTED candidate={chosen_variant} "
+            f"(meanNed={autoreg_candidates[chosen_variant]['meanNed']*100:.2f}%, "
+            f"severe={autoreg_candidates[chosen_variant]['severeCount']})",
+            flush=True,
+        )
+        final_val = _eval_on(val_ds)
+        final_real = _eval_on(real_val_ds)
+        del cand_states
+    else:
         if soup_state:
             model.load_state_dict(soup_state, strict=True)
             print("\n=== STEP 3b: MODEL SOUP EVALUATION (Top-3 Checkpoint Average) ===", flush=True)
@@ -942,8 +1281,8 @@ def main() -> None:
                 model.load_state_dict(best_single_state, strict=True)
                 print(f"[soup] Kept Best Single checkpoint (real_acc={b_real_acc:.5f} vs soup={s_real_acc:.5f})", flush=True)
 
-    final_val = soup_metrics if chosen_variant == "model_soup_top3" else post_metrics
-    final_real = soup_real if chosen_variant == "model_soup_top3" else post_real
+        final_val = soup_metrics if chosen_variant == "model_soup_top3" else post_metrics
+        final_real = soup_real if chosen_variant == "model_soup_top3" else post_real
 
     # WiSE-FT: interpolate the chosen weights with pretrained 617 and pick alpha on the selection set
     # (real val when it is big enough, otherwise the mixed val). Never uses the locked test split.
@@ -965,7 +1304,10 @@ def main() -> None:
         sel_ds = real_val_ds if (real_val_ds is not None and len(real_val_ds) >= 8) else val_ds
         sel_name = "realVal" if sel_ds is real_val_ds else "val"
         finetuned_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-        pretrained_state = {k: v.detach().cpu() for k, v in load_model(config).state_dict().items()}
+        if args.wise_base:
+            pretrained_state = torch.load(args.wise_base, map_location="cpu", weights_only=True)
+        else:
+            pretrained_state = {k: v.detach().cpu() for k, v in load_model(config).state_dict().items()}
         scores: dict[float, float] = {}
         metrics_by_alpha: dict[str, dict] = {}
         for a in alphas:
@@ -973,16 +1315,64 @@ def main() -> None:
             m = _eval_on(sel_ds)
             scores[a] = float(m["eval_accuracy"])
             metrics_by_alpha[str(a)] = m
-            print(f"[wise-ft] alpha={a:.2f} {sel_name} eval_accuracy={scores[a]:.5f}", flush=True)
-        best_a = choose_alpha(scores, higher_is_better=True, tolerance=args.wise_ft_tolerance)
+            if use_autoreg:
+                if abs(a - 1.0) < 1e-9 and chosen_variant in autoreg_candidates:
+                    autoreg_wise[str(a)] = autoreg_candidates[chosen_variant]
+                    print(
+                        f"[wise-ft] alpha={a:.2f} {sel_name} eval_accuracy={scores[a]:.5f} | "
+                        f"autoreg meanNed={autoreg_wise[str(a)]['meanNed']*100:.2f}% "
+                        f"severe={autoreg_wise[str(a)]['severeCount']} (cached)",
+                        flush=True,
+                    )
+                else:
+                    autoreg_wise[str(a)] = _eval_autoreg(autoreg_ds, label=f"wise_ft_{a:.2f}")
+                    print(
+                        f"[wise-ft] alpha={a:.2f} {sel_name} eval_accuracy={scores[a]:.5f} | "
+                        f"autoreg meanNed={autoreg_wise[str(a)]['meanNed']*100:.2f}% "
+                        f"severe={autoreg_wise[str(a)]['severeCount']}",
+                        flush=True,
+                    )
+            else:
+                print(f"[wise-ft] alpha={a:.2f} {sel_name} eval_accuracy={scores[a]:.5f}", flush=True)
+        if use_autoreg:
+            best_a_str = choose_autoreg_candidate(
+                autoreg_wise,
+                prefer_order=[str(a) for a in sorted(alphas)],
+                tolerance=args.wise_ft_tolerance,
+            )
+            best_a = float(best_a_str)
+            print(
+                f"[wise-ft] SELECTED alpha={best_a:.2f} by AUTOREG "
+                f"(meanNed={autoreg_wise[best_a_str]['meanNed']*100:.2f}%, "
+                f"severe={autoreg_wise[best_a_str]['severeCount']})",
+                flush=True,
+            )
+        else:
+            best_a = choose_alpha(scores, higher_is_better=True, tolerance=args.wise_ft_tolerance)
+            print(f"[wise-ft] SELECTED alpha={best_a:.2f} on {sel_name}", flush=True)
         model.load_state_dict(interpolate_state_dicts(pretrained_state, finetuned_state, best_a), strict=True)
-        print(f"[wise-ft] SELECTED alpha={best_a:.2f} on {sel_name}", flush=True)
-        wise = {"selectionSet": sel_name, "alphas": alphas, "scores": scores, "chosenAlpha": best_a, "metrics": metrics_by_alpha}
+        wise = {
+            "selectionSet": sel_name,
+            "selectionMetric": "autoreg_ned" if use_autoreg else "eval_accuracy",
+            "alphas": alphas,
+            "scores": scores,
+            "autoreg": autoreg_wise if use_autoreg else None,
+            "chosenAlpha": best_a,
+            "metrics": metrics_by_alpha,
+        }
         if best_a < 1.0:
             chosen_variant = f"{chosen_variant}+wise_ft_{best_a:.2f}"
             final_val = _eval_on(val_ds)
             final_real = _eval_on(real_val_ds)
         del pretrained_state, finetuned_state
+
+    collapse_gate = None
+    if use_autoreg and autoreg_baseline:
+        final_ar = (autoreg_wise.get(str(wise["chosenAlpha"])) if wise else None) or autoreg_candidates.get(chosen_variant)
+        n_new = int(final_ar.get("newCollapses", 0)) if final_ar else None
+        collapse_gate = {"newCollapses": n_new, "passed": n_new == 0}
+        print(f"[gate] new collapses vs pretrained 617 on {autoreg_real} real staves: {n_new} -> "
+              f"{'PASSED' if n_new == 0 else 'FAILED, do not release this model'}", flush=True)
 
     ft_pth = os.path.join(args.out_dir, "homr_dombra_finetuned.pth")
     torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, ft_pth)
@@ -1008,8 +1398,20 @@ def main() -> None:
         pass
 
     summary = {
-        "version": "v4_noisy_student_turbo" if n_ns > 0 else "v3_turbo",
+        "version": "v5_phase1_clean" if clean_real_aug else ("v4_noisy_student_turbo" if n_ns > 0 else "v3_turbo"),
         "homrCommit": homr_commit,
+        "stripNaturals": True,
+        "cleanRealAug": clean_real_aug,
+        "dynamicOversample": args.dynamic_oversample,
+        "freezeEncoderStages": args.freeze_encoder_stages if not args.freeze_backbone else -1,
+        "frozenParams": frozen_params,
+        "trainableParams": trainable_params,
+        "selectBy": "autoreg" if use_autoreg else "token_acc",
+        "autoregBaseline": autoreg_baseline,
+        "autoregRealSamples": autoreg_real,
+        "collapseGate": collapse_gate,
+        "finalizedFromCheckpoints": args.finalize_from_checkpoints,
+        "autoregCandidates": autoreg_candidates if use_autoreg else None,
         "wiseFt": wise,
         "realValFixed": True,
         "curriculum": (

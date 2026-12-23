@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 One-command Kazakh Dombra OMR ingestion pipeline:
-  PDF -> 300 DPI PNGs -> homr (local or Colab T4 GPU) -> Dombra Post-Processor
+  PDF -> 300 DPI PNGs -> mula (local or Colab T4 GPU) -> Dombra Post-Processor
       -> Per-system crops & MusicXML slices -> Verovio interactive SVGs
       -> Web Audio score_data.json + MIDI -> Registered in OMR Review Workbench catalog.
 
@@ -41,9 +41,10 @@ CATALOG_PATH = os.path.join(APP_DATA_DIR, "catalog.json")
 OUT_ROOT = os.path.join(REPO_ROOT, "omr_output")
 
 sys.path.insert(0, PIPELINE_DIR)
-from dombra_bowing import inject_bowing_into_musicxml  # noqa: E402
+from dombra_bowing import inject_bowing_into_full_score, inject_bowing_into_musicxml  # noqa: E402
 from dombra_tab import tab_musicxml_file  # noqa: E402
 from dombra_postprocess import postprocess_musicxml  # noqa: E402
+from model_choice import resolve_model, second_weights, uses_fixes  # noqa: E402
 SCAN_RESTORER_PY = os.path.join(PIPELINE_DIR, "scan_restorer.py")
 
 CYR_LATIN = {
@@ -158,6 +159,8 @@ def run_homr_colab(
             for fp in onnx_files:
                 zf.write(fp, os.path.basename(fp))
             zf.write(RUN_HOMR_CUSTOM, "run_homr_custom.py")
+            for helper in ("homr_fixes.py", "staff_finder.py"):
+                zf.write(os.path.join(os.path.dirname(RUN_HOMR_CUSTOM), helper), helper)
             if os.path.isfile(SCAN_RESTORER_PY):
                 zf.write(SCAN_RESTORER_PY, "scan_restorer.py")
 
@@ -327,6 +330,7 @@ def slice_render_and_package(
     total_pages: int,
     detect_bowing: bool = False,
     uncertainty_entries: list[dict] | None = None,
+    bowing_counts: dict[int, int] | None = None,
 ) -> dict:
     piece_data_dir = os.path.join(APP_DATA_DIR, piece_id)
     mxml_dir = os.path.join(piece_data_dir, "mxml")
@@ -408,7 +412,9 @@ def slice_render_and_package(
         sys_mxml_path = os.path.join(mxml_dir, f"sys_{sid:02d}.musicxml")
         ET.ElementTree(new_root).write(sys_mxml_path, encoding="utf-8", xml_declaration=True)
         bowing_injected = 0
-        if detect_bowing:
+        if bowing_counts is not None:
+            bowing_injected = int(bowing_counts.get(sid, 0))
+        elif detect_bowing:
             orig_sys_png = os.path.join(piece_data_dir, "orig", f"sys_{sid:02d}.png")
             if os.path.isfile(orig_sys_png):
                 try:
@@ -532,14 +538,16 @@ def main() -> None:
     parser.add_argument("--id", dest="piece_id", default=None, help="Custom piece ID slug")
     parser.add_argument("--title", default=None, help="Piece title (auto-detected from PDF if omitted)")
     parser.add_argument("--composer", default=None, help="Composer name (auto-detected from PDF if omitted)")
-    parser.add_argument("--backend", choices=["local", "colab"], default="local", help="Where to run homr")
-    parser.add_argument("--custom-weights", default=None, help="Directory with custom fine-tuned homr ONNX weights (e.g. models/homr_dombra_v4)")
-    parser.add_argument("--v4", action="store_true", help="Enable full v4 pipeline: auto-restore + constrained decoding + dombra-mode + П/V bowing injection")
-    parser.add_argument("--v5", action="store_true", help="Enable full v5 pipeline: v4 + Beat-Aware Beam Search (K=4)")
+    parser.add_argument("--backend", choices=["local", "colab"], default="local", help="Where to run the model")
+    parser.add_argument("--custom-weights", default=None, help="Directory with other ONNX weights to run instead of models/mula")
+    parser.add_argument("--stock", action="store_true", help="Run the original upstream weights without any of our steps, for comparison")
     parser.add_argument(
-        "--v7", action="store_true",
-        help="Recommended (best measured on the locked test split): auto-restore + constrained decoding + "
-             "dombra-mode + П/V bowing, no beam search; use with --custom-weights models/homr_dombra_v7",
+        "--one-model", action="store_true",
+        help="Do not let the second model read staves again whose bars do not fill their meter (faster)",
+    )
+    parser.add_argument(
+        "--no-fixes", action="store_true",
+        help="Turn off the fixes around the model: tuplets and meters checked against the bars, broken staves found and redrawn",
     )
     parser.add_argument("--beam-size", type=int, default=1, help="Beam width for Beat-Aware Beam Search (e.g. 4)")
     parser.add_argument("--auto-restore", action="store_true", help="Enable Stage-0 adaptive broken-staff-line restorer")
@@ -556,19 +564,28 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    weights, full = resolve_model(args)
+    print(f"Model: {os.path.basename(os.path.abspath(weights)) if weights else 'original upstream weights'}"
+          f"{', doubtful staves read again by a second model' if second_weights(args) else ''}", flush=True)
+
     extra_custom_flags: list[str] = []
-    if args.v7 or args.v5 or args.v4 or args.auto_restore:
+    if full or args.auto_restore:
         extra_custom_flags.append("--auto-restore")
-    if args.v7 or args.v5 or args.v4 or args.constrained_decoding:
+    if full or args.constrained_decoding:
         extra_custom_flags.append("--constrained-decoding")
-    if args.v7 or args.v5 or args.v4 or args.dombra_mode:
+    if full or args.dombra_mode:
         extra_custom_flags.append("--dombra-mode")
-    beam_k = max(4 if args.v5 else 1, args.beam_size)
-    if beam_k > 1:
-        extra_custom_flags.extend(["--beam-size", str(beam_k)])
+    if uses_fixes(args):
+        extra_custom_flags += ["--meter-tuplets", "--staff-repair", "--heal-lines"]
+    second = second_weights(args)
+    if second:
+        extra_custom_flags += ["--second-weights", second]
+    if args.beam_size > 1:
+        extra_custom_flags.extend(["--beam-size", str(args.beam_size)])
     if args.tta:
         extra_custom_flags.append("--tta")
-    use_bowing = bool(args.v7 or args.v5 or args.v4 or args.detect_bowing)
+    use_bowing = bool(full or args.detect_bowing)
+    args.custom_weights = weights
 
     pdf_path = os.path.abspath(args.pdf)
     if not os.path.isfile(pdf_path):
@@ -579,7 +596,7 @@ def main() -> None:
     composer = args.composer or auto_author
     piece_id = args.piece_id or slugify(title)
 
-    out_dir = os.path.join(OUT_ROOT, f"{piece_id}_homr")
+    out_dir = os.path.join(OUT_ROOT, f"{piece_id}_mula")
     os.makedirs(out_dir, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix=f"homr_{piece_id}_") as tmp:
@@ -587,21 +604,21 @@ def main() -> None:
         pages = render_pdf_pages(pdf_path, pages_dir)
         print(f"Rendered {len(pages)} pages for '{title}' ({composer}) -> pieceId='{piece_id}'", flush=True)
 
-        custom_tag = f" [{os.path.basename(os.path.abspath(args.custom_weights))}]" if args.custom_weights else ""
+        model_name = os.path.basename(os.path.abspath(args.custom_weights)) if args.custom_weights else "original upstream weights"
         if args.backend == "colab":
             raw_mxml, staff_txts, unc_json = run_homr_colab(
                 pages, tmp, args.colab_session, args.keep_colab,
                 custom_weights=args.custom_weights,
                 extra_custom_flags=extra_custom_flags,
             )
-            model_label = f"homr{custom_tag} (CUDA) + Домбыра Post-Processor"
+            model_label = f"{model_name} (CUDA)"
         else:
             raw_mxml, staff_txts, unc_json = run_homr_local(
                 pages, tmp,
                 custom_weights=args.custom_weights,
                 extra_custom_flags=extra_custom_flags,
             )
-            model_label = f"homr{custom_tag} (CPU) + Домбыра Post-Processor"
+            model_label = f"{model_name} (CPU)"
 
         uncertainty_entries: list[dict] | None = None
         if unc_json and os.path.isfile(unc_json):
@@ -612,8 +629,8 @@ def main() -> None:
             except Exception:
                 uncertainty_entries = None
 
-        raw_dst = os.path.join(out_dir, f"{piece_id}_homr_raw.musicxml")
-        fixed_dst = os.path.join(out_dir, f"{piece_id}_homr.musicxml")
+        raw_dst = os.path.join(out_dir, f"{piece_id}_raw.musicxml")
+        fixed_dst = os.path.join(out_dir, f"{piece_id}_mula.musicxml")
         shutil.copy2(raw_mxml, raw_dst)
 
         if args.skip_postprocess:
@@ -626,9 +643,33 @@ def main() -> None:
                 json.dump(log.to_dict(), f, ensure_ascii=False, indent=2)
             print("Post-processor fixes:", json.dumps(log.to_dict(), ensure_ascii=False))
 
-        # Export MIDI
+        # Crop original system images and infer per-system measure ranges
+        orig_dir = os.path.join(APP_DATA_DIR, piece_id, "orig")
+        crops_meta = crop_systems_from_staff_txts(pages, staff_txts, orig_dir)
+        sys_ranges = extract_system_measure_ranges(fixed_dst, len(crops_meta))
+
+        # Inject Stage-4 П/V bowing marks into the full-score MusicXML before MIDI, tab, and slicing
+        bowing_counts: dict[int, int] | None = None
+        if use_bowing:
+            system_entries = [
+                (os.path.join(orig_dir, f"sys_{cm['id']:02d}.png"), ms)
+                for cm, ms in zip(crops_meta, sys_ranges)
+            ]
+            bowing_res = inject_bowing_into_full_score(fixed_dst, fixed_dst, system_entries)
+            bowing_counts = {
+                crops_meta[ps["systemIndex"] - 1]["id"]: int(ps["injected"])
+                for ps in bowing_res["perSystem"]
+                if 1 <= ps["systemIndex"] <= len(crops_meta)
+            }
+            print(
+                f"Stage-4 bowing: detected={bowing_res['detectedTotal']}, "
+                f"injected={bowing_res['injectedTotal']} "
+                f"(down={bowing_res['downBowCount']}, up={bowing_res['upBowCount']})"
+            )
+
+        # Export MIDI (from full score with bowing if enabled)
         score = music21.converter.parse(fixed_dst)
-        mid_dst = os.path.join(out_dir, f"{piece_id}_homr.mid")
+        mid_dst = os.path.join(out_dir, f"{piece_id}_mula.mid")
         score.write("midi", fp=mid_dst)
 
         tab_lines = ""
@@ -639,10 +680,7 @@ def main() -> None:
             print("Dombra tablature:", json.dumps(tres.to_dict(), ensure_ascii=False))
             tab_lines = f"  Tab:      {tab_xml} ({tres.tuning}, {len(tres.unplayable)} unplayable notes)\n"
 
-        # Crop original system images and package for Review Workbench
-        orig_dir = os.path.join(APP_DATA_DIR, piece_id, "orig")
-        crops_meta = crop_systems_from_staff_txts(pages, staff_txts, orig_dir)
-        sys_ranges = extract_system_measure_ranges(fixed_dst, len(crops_meta))
+        # Package slices, Verovio SVGs, and Web Audio data for Review Workbench
         score_data = slice_render_and_package(
             piece_id=piece_id,
             title=title,
@@ -654,6 +692,7 @@ def main() -> None:
             total_pages=len(pages),
             detect_bowing=use_bowing,
             uncertainty_entries=uncertainty_entries,
+            bowing_counts=bowing_counts,
         )
 
     print(

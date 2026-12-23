@@ -5,6 +5,8 @@ import mimetypes
 import os
 import re
 import shutil
+import sys
+import threading
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +21,12 @@ DATASET_DIR = os.path.join(REPO_ROOT, "dombra_dataset")
 AUDIT_DIR = os.path.join(REPO_ROOT, "benchmarks", "gold_audit")
 AUDIT_PATH = os.path.join(AUDIT_DIR, "audit.json")
 AUDIT_VERDICTS = ("", "gold", "model", "both_wrong", "unsure")
+AL_DIR = os.path.join(BASE_DIR, "active_learning")
+AL_QUEUE_PATH = os.path.join(AL_DIR, "queue.json")
+AL_VERDICTS = ("", "v7", "stock", "mixed", "both_wrong", "skip")
+TRAIN_DIR = os.path.join(REPO_ROOT, "omr_training")
+if TRAIN_DIR not in sys.path:
+    sys.path.insert(0, TRAIN_DIR)
 os.makedirs(REVIEWS_DIR, exist_ok=True)
 os.makedirs(DATASET_DIR, exist_ok=True)
 
@@ -343,6 +351,104 @@ def save_audit_verdicts(updates: list) -> dict:
     return {"ok": True, "changed": changed, "updatedAt": data["updatedAt"]}
 
 
+def load_al_queue() -> dict:
+    if not os.path.isfile(AL_QUEUE_PATH):
+        return {"items": [], "categoryCounts": {}, "dataset": get_dataset_stats()}
+    with open(AL_QUEUE_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    data["dataset"] = get_dataset_stats()
+    return data
+
+
+def save_al_verdicts(updates: list) -> dict:
+    """Persist Active Learning verdicts, per-bar teacher choices, and comments atomically."""
+    if not os.path.isfile(AL_QUEUE_PATH):
+        return {"ok": False, "error": "Active Learning queue not found"}
+    with open(AL_QUEUE_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    index = {it.get("sampleId"): it for it in data.get("items", [])}
+    changed = 0
+    for upd in updates:
+        item = index.get(upd.get("sampleId"))
+        verdict = upd.get("verdict", "")
+        if item is None or verdict not in AL_VERDICTS:
+            continue
+        item["verdict"] = verdict
+        item["comment"] = str(upd.get("comment", ""))[:2000]
+        raw_bars = upd.get("barChoices")
+        if isinstance(raw_bars, dict):
+            clean_bars = {
+                str(k): str(v)
+                for k, v in raw_bars.items()
+                if str(k).isdigit() and v in ("v7", "stock")
+            }
+            item["barChoices"] = clean_bars
+        changed += 1
+    data["updatedAt"] = datetime.now().isoformat(timespec="seconds")
+    tmp_path = AL_QUEUE_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp_path, AL_QUEUE_PATH)
+    return {"ok": True, "changed": changed, "updatedAt": data["updatedAt"]}
+
+
+CHECK_DIR = os.path.join(BASE_DIR, "check")
+CHECK_LOCK = threading.Lock()  # quick clicks arrive in parallel threads and must not overwrite each other
+CHECK_REASONS = ("pitch", "length", "missing", "extra", "grace", "sign")
+
+
+def load_check() -> dict:
+    """Staves of the bar-by-bar check page together with the saved marks."""
+    out: dict = {"items": [], "marks": {}}
+    for key, name in (("items", "queue.json"), ("marks", "marks.json")):
+        p = os.path.join(CHECK_DIR, name)
+        if os.path.isfile(p):
+            with open(p, "r", encoding="utf-8") as f:
+                out[key] = json.load(f)
+    return out
+
+
+def save_check(payload: dict) -> dict:
+    """Save the marks of one staff: which bars are wrong, which other reading is right, and why."""
+    with CHECK_LOCK:
+        return _save_check(payload)
+
+
+def _save_check(payload: dict) -> dict:
+    data = load_check()
+    item = next((it for it in data["items"] if it["id"] == payload.get("id")), None)
+    if item is None:
+        return {"ok": False, "error": "unknown staff"}
+    wrong = {}
+    for k, v in (payload.get("wrong") or {}).items():
+        if not str(k).isdigit() or int(k) >= len(item["bars"]) or not isinstance(v, dict):
+            continue
+        alt = v.get("alt")
+        n_alts = len(item["bars"][int(k)]["alts"])
+        wrong[str(int(k))] = {
+            "alt": alt if isinstance(alt, int) and not isinstance(alt, bool) and -1 <= alt < n_alts else None,
+            "why": [w for w in v.get("why") or [] if w in CHECK_REASONS],
+        }
+    data["marks"][item["id"]] = {
+        "wrong": wrong,
+        "done": bool(payload.get("done")),
+        "skipped": bool(payload.get("skipped")),
+        "updatedAt": datetime.now().isoformat(timespec="seconds"),
+    }
+    path = os.path.join(CHECK_DIR, "marks.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data["marks"], f, ensure_ascii=False, indent=1)
+    os.replace(path + ".tmp", path)
+    return {"ok": True, "done": sum(m["done"] for m in data["marks"].values())}
+
+
+def export_al_to_dataset() -> dict:
+    import active_learning as al
+
+    return al.export_al_verdicts_to_dataset(AL_DIR, DATASET_DIR)
+
+
 class ReviewHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
@@ -383,6 +489,31 @@ class ReviewHandler(BaseHTTPRequestHandler):
 
         if path in ("/audit", "/audit.html"):
             self._send_file(os.path.join(BASE_DIR, "audit.html"), "text/html")
+            return
+
+        if path in ("/active-learning", "/active-learning.html"):
+            self._send_file(os.path.join(BASE_DIR, "active_learning.html"), "text/html")
+            return
+
+        if path in ("/check", "/check.html"):
+            self._send_file(os.path.join(BASE_DIR, "check.html"), "text/html")
+            return
+
+        if path == "/api/check":
+            self._send_json(HTTPStatus.OK, load_check())
+            return
+
+        if path.startswith("/check-img/"):
+            self._send_file(os.path.join(CHECK_DIR, "img", os.path.basename(path)))
+            return
+
+        if path == "/api/active-learning":
+            self._send_json(HTTPStatus.OK, load_al_queue())
+            return
+
+        if path.startswith("/al-img/"):
+            name = os.path.basename(path[len("/al-img/"):])
+            self._send_file(os.path.join(AL_DIR, "img", name))
             return
 
         if path == "/api/audit":
@@ -475,6 +606,18 @@ class ReviewHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/check":
+            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                assert isinstance(payload, dict)
+            except Exception as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+                return
+            res = save_check(payload)
+            self._send_json(HTTPStatus.OK if res["ok"] else HTTPStatus.BAD_REQUEST, res)
+            return
+
         if path == "/api/audit":
             length = int(self.headers.get("Content-Length", "0"))
             try:
@@ -485,6 +628,24 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
                 return
             self._send_json(HTTPStatus.OK, save_audit_verdicts(updates))
+            return
+
+        if path == "/api/active-learning":
+            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                updates = payload["items"]
+                assert isinstance(updates, list)
+            except Exception as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+                return
+            self._send_json(HTTPStatus.OK, save_al_verdicts(updates))
+            return
+
+        if path == "/api/active-learning/export":
+            res = export_al_to_dataset()
+            status = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
+            self._send_json(status, res)
             return
 
         if path == "/api/export-dataset":

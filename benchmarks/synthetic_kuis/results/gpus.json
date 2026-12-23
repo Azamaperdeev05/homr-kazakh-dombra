@@ -1,0 +1,32 @@
+{
+ "T4": {
+  "pages": 30,
+  "total_s": 385.1,
+  "s_per_page": 12.84,
+  "usd_per_1000_pages": 2.83
+ },
+ "L4": {
+  "pages": 30,
+  "total_s": 365.1,
+  "s_per_page": 12.17,
+  "usd_per_1000_pages": 3.36
+ },
+ "A10": {
+  "pages": 30,
+  "total_s": 249.9,
+  "s_per_page": 8.33,
+  "usd_per_1000_pages": 2.88
+ },
+ "L40S": {
+  "pages": 30,
+  "total_s": 229.7,
+  "s_per_page": 7.66,
+  "usd_per_1000_pages": 4.77
+ },
+ "A100-40GB": {
+  "pages": 30,
+  "total_s": 317.5,
+  "s_per_page": 10.58,
+  "usd_per_1000_pages": 7.18
+ }
+}

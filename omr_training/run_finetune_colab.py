@@ -27,6 +27,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRAIN_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR = os.path.join(REPO_ROOT, "models")
 sys.path.insert(0, TRAIN_DIR)
+from colab_utils import colab_upload_robust  # noqa: E402
 from homr_pin import HOMR_GIT_TAG, HOMR_GIT_URL, git_clone_cmd  # noqa: E402
 
 
@@ -216,7 +217,7 @@ def main() -> None:
     try:
         print("\n=== [3/4] Uploading dataset & launching WebSocket-proof detached training on Colab T4 ===", flush=True)
         if not args.finalize_existing:
-            subprocess.run(["colab", "upload", "-s", args.session, pack_zip, "/content/dombra_train_pack.zip"], check=True)
+            colab_upload_robust(args.session, pack_zip, "/content/dombra_train_pack.zip")
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
         for helper in ("dataset_split.py", "wise_ft.py"):
             subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, helper), f"/content/{helper}"], check=True)

@@ -27,9 +27,9 @@ class TestSyntheticDombraGenerator(unittest.TestCase):
                 self.assertTrue(os.path.isfile(ip))
                 score = music21.converter.parse(xp)
                 self.assertGreaterEqual(len(score.parts[0].getElementsByClass("Measure")), 3)
-                im = Image.open(ip)
-                self.assertEqual(im.width, 1400)
-                self.assertGreater(im.height, 80)
+                with Image.open(ip) as im:
+                    self.assertEqual(im.width, 1400)
+                    self.assertGreater(im.height, 80)
 
 
 if __name__ == "__main__":

@@ -220,6 +220,7 @@ def main() -> None:
     sys.path.insert(0, args.tools_dir)
 
     from dombra_postprocess import postprocess_musicxml
+    from homr.circle_of_fifths import strip_naturals
     from pseudo_label_agreement import disagreement, teachers_agree
     from homr.transformer.configs import default_config
     from scan_restorer import restore_image_file
@@ -408,7 +409,7 @@ def main() -> None:
                 parts = music_xml_file_to_tokens(xml_dst)
                 if not parts or not parts[0]:
                     raise ValueError("empty tokens")
-                syms = normalize_barlines_and_repeats(parts[0])
+                syms = strip_naturals(normalize_barlines_and_repeats(parts[0]))
                 tok_p = os.path.join(tok_tmp_dir, f"{sid}.tokens")
                 with open(tok_p, "w", encoding="utf-8") as tf:
                     tf.write(token_lines_to_str(syms))
