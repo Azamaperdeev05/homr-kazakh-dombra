@@ -228,7 +228,7 @@ def main() -> None:
         music_xml_file_to_tokens,
         normalize_barlines_and_repeats,
     )
-    from training.transformer.training_vocabulary import max_ledger_lines, read_tokens, token_lines_to_str
+    from training.transformer.training_vocabulary import max_ledger_lines, read_tokens, to_decoder_branches, token_lines_to_str
 
     MAX_ALLOWED_LEDGER_LINES = 4
 
@@ -255,14 +255,32 @@ def main() -> None:
         sys.executable, run_custom,
         "--weights-dir", args.weights_dir,
         "--constrained-decoding", "--dombra-mode",
+        "--meter-tuplets", "--staff-repair", "--heal-lines",
         "--uncertainty-json", unc_path,
         "--write-staff-positions", "--no-title",
         work_dir,
     ]
-    print(f"[mine] Running Round-2 teacher on {len(pages)} pages on T4 CUDA...", flush=True)
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        print(f"[mine] homr exited rc={proc.returncode}, tail: {proc.stderr[-400:]}", flush=True)
+    def _run_teacher(cmd_list: list[str], tag: str) -> None:
+        done_pages = 0
+        p = subprocess.Popen(cmd_list, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        tail: list[str] = []
+        assert p.stdout is not None
+        for line in p.stdout:
+            s = line.strip()
+            if s:
+                tail.append(s)
+                if len(tail) > 25:
+                    tail.pop(0)
+            if s.startswith("Finished ") and s.endswith(".png"):
+                done_pages += 1
+                if done_pages % 10 == 0 or done_pages == len(pages):
+                    print(f"[mine:{tag}] {done_pages}/{len(pages)} pages done", flush=True)
+        rc = p.wait()
+        if rc != 0:
+            print(f"[mine:{tag}] exited rc={rc}, tail:\n" + "\n".join(tail[-10:]), flush=True)
+
+    print(f"[mine] Running Teacher A ({os.path.basename(args.weights_dir.rstrip('/'))}) on {len(pages)} pages on T4 CUDA...", flush=True)
+    _run_teacher(cmd, "teacherA")
 
     # Step 2b: Optional second teacher on the same (restored) pages, in its own directory.
     work_dir_b = None
@@ -275,13 +293,12 @@ def main() -> None:
             sys.executable, run_custom,
             "--weights-dir", args.second_weights_dir,
             "--constrained-decoding", "--dombra-mode",
+            "--meter-tuplets", "--staff-repair", "--heal-lines",
             "--write-staff-positions", "--no-title",
             work_dir_b,
         ]
-        print(f"[mine] Running second teacher ({os.path.basename(args.second_weights_dir.rstrip('/'))}) for the agreement gate...", flush=True)
-        proc_b = subprocess.run(cmd_b, capture_output=True, text=True, check=False)
-        if proc_b.returncode != 0:
-            print(f"[mine] second teacher exited rc={proc_b.returncode}, tail: {proc_b.stderr[-400:]}", flush=True)
+        print(f"[mine] Running Teacher B ({os.path.basename(args.second_weights_dir.rstrip('/'))}) for the agreement gate...", flush=True)
+        _run_teacher(cmd_b, "teacherB")
 
     # Step 3: Post-process, slice systems, and apply STRICT 5-point mathematical quality gate
     out_dir = "/content/noisy_student_out"
@@ -416,6 +433,7 @@ def main() -> None:
                 parsed = read_tokens(tok_p)
                 if len(parsed) > default_config.max_seq_len - 2 or max_ledger_lines(parsed) > MAX_ALLOWED_LEDGER_LINES:
                     raise ValueError("exceeds seq or ledger limit")
+                to_decoder_branches(parsed)
             except Exception:
                 if os.path.exists(xml_dst):
                     os.remove(xml_dst)

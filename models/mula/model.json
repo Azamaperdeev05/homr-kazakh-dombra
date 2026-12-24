@@ -1,8 +1,7 @@
 {
   "name": "mula",
-  "version": "v0.0.2",
-  "weights_release": "v0.0.1",
-  "date": "2026-12-23",
-  "made_from": "Fine-tuned on 24 vintage Kazakh book/scan/handwriting/phone styles + Note Atlas v2 (3,000 exact-label staves) + real Kazakh dombra book staves (including human-verified check_v18 train set), 4 epochs on Colab T4.",
+  "version": "v0.1.0",
+  "date": "2026-12-24",
+  "made_from": "50/50 weight soup of v0.0.1 (4 epochs on 24-style Note Atlas v2 + check_v18 real_gold) and Round-5 95-book dual-teacher self-trained model (+1,246 new leak-free real Kazakh book staves, 6,601 total staves), paired with bar-level multi-view Staff-TTA.",
   "license": "CC BY-SA 4.0, see LICENSE_WEIGHTS.md"
 }

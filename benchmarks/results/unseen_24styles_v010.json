@@ -1,0 +1,38 @@
+{
+  "v010": {
+    "overall": 11.11,
+    "median": 5.87,
+    "byMode": {
+      "clefs_atlas": 13.48,
+      "dense_complex": 10.35,
+      "dombra_atlas": 6.64,
+      "kui_idioms": 2.94,
+      "symbol_atlas": 23.01
+    },
+    "byFamily": {
+      "aged_book": 7.77,
+      "handwriting": 9.4,
+      "phone_photo": 11.28,
+      "soviet_scan": 18.54
+    },
+    "n": 72
+  },
+  "v010b50": {
+    "overall": 10.44,
+    "median": 5.3,
+    "byMode": {
+      "clefs_atlas": 12.73,
+      "dense_complex": 9.06,
+      "dombra_atlas": 5.86,
+      "kui_idioms": 2.84,
+      "symbol_atlas": 22.58
+    },
+    "byFamily": {
+      "aged_book": 7.43,
+      "handwriting": 8.61,
+      "phone_photo": 11.09,
+      "soviet_scan": 17.04
+    },
+    "n": 72
+  }
+}

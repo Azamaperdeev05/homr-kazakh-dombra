@@ -352,8 +352,28 @@ def main() -> None:
     args = parser.parse_args()
 
     exclude_ids = collect_mined_kui_ids(args.exclude_dir)
+    # Always exclude held-out exam pages from check/ and check_v18/ to guarantee zero leakage
+    try:
+        from synthetic_v15 import exam_page_ids
+        for pid in exam_page_ids():
+            m_ex = re.search(r"(\d+)", str(pid))
+            if m_ex:
+                exclude_ids.add(int(m_ex.group(1)))
+    except Exception:
+        pass
+    q18 = os.path.join(REPO_ROOT, "omr_review_app", "check_v18", "queue.json")
+    if os.path.isfile(q18):
+        try:
+            with open(q18, encoding="utf-8") as qf:
+                for qit in json.load(qf):
+                    if qit.get("role") == "exam":
+                        m_ex = re.search(r"k(\d+)", qit.get("id", ""))
+                        if m_ex:
+                            exclude_ids.add(int(m_ex.group(1)))
+        except Exception:
+            pass
     if exclude_ids:
-        print(f"[mine] Excluding {len(exclude_ids)} already-mined/attempted kui IDs from {args.exclude_dir}", flush=True)
+        print(f"[mine] Excluding {len(exclude_ids)} already-mined/exam kui IDs from {args.exclude_dir}", flush=True)
 
     picks = select_diverse_leak_free_kui_ids(
         max_books=args.max_books,
@@ -402,6 +422,8 @@ def main() -> None:
             zf.write(os.path.join(PIPE_DIR, "dombra_postprocess.py"), "dombra_postprocess.py")
             zf.write(os.path.join(PIPE_DIR, "scan_restorer.py"), "scan_restorer.py")
             zf.write(os.path.join(TRAIN_DIR, "run_homr_custom.py"), "run_homr_custom.py")
+            zf.write(os.path.join(TRAIN_DIR, "homr_fixes.py"), "homr_fixes.py")
+            zf.write(os.path.join(TRAIN_DIR, "staff_finder.py"), "staff_finder.py")
             zf.write(os.path.join(TRAIN_DIR, "dataset_split.py"), "dataset_split.py")
             zf.write(os.path.join(TRAIN_DIR, "pseudo_label_agreement.py"), "pseudo_label_agreement.py")
 

@@ -196,7 +196,7 @@ def main() -> None:
             + (
                 "if not os.path.isdir('/content/mula_weights') or not any(f.endswith('.onnx') for f in os.listdir('/content/mula_weights')):\n"
                 "    os.makedirs('/content/mula_weights', exist_ok=True)\n"
-                "    run_stream(['curl', '-fL', '--retry', '3', '-o', '/content/mula_weights.zip', 'https://github.com/Azamaperdeev05/mula/releases/download/mula/mula.zip'])\n"
+                "    run_stream(['curl', '-fL', '--retry', '3', '-o', '/content/mula_weights.zip', 'https://github.com/Azamaperdeev05/mula/releases/latest/download/mula.zip'])\n"
                 "    with zipfile.ZipFile('/content/mula_weights.zip') as mzf:\n"
                 "        mzf.extractall('/content/mula_weights')\n"
                 "    os.remove('/content/mula_weights.zip')\n"
