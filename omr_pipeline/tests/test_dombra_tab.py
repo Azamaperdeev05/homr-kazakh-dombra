@@ -84,6 +84,86 @@ class TestDombraTab(unittest.TestCase):
             with open(txt, encoding="utf-8") as f:
                 self.assertTrue(f.read().startswith("# Домбыра табулатурасы"))
 
+    def test_viterbi_avoids_unnecessary_neck_jumps(self):
+        """High-position passage (D5+A4 -> A4 -> D5+A4) stays at fret 7 instead of jumping to (1,2)."""
+        xml = """<score-partwise version="4.0"><part-list><score-part id="P1"><part-name/></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>2</divisions></attributes>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+</measure></part></score-partwise>"""
+        greedy_root = ET.fromstring(xml)
+        greedy_res = dt.add_tablature(greedy_root, tuning="quart", optimize=False)
+        opt_root = ET.fromstring(xml)
+        opt_res = dt.add_tablature(opt_root, tuning="quart", optimize=True)
+
+        tabs = _tabs(opt_root)
+        # Middle single A4 must stay on string 2 fret 7 (zero shift from fret 7), not jump to (1, 2)
+        self.assertEqual(tabs[2], ("A4", "2", "7"))
+        self.assertEqual(opt_res.total_movement, 0)
+        self.assertGreater(greedy_res.total_movement, opt_res.total_movement)
+
+    def test_viterbi_carries_hand_position_across_open_string(self):
+        """An open string between two high-position notes does not pull the left hand back to fret 0."""
+        xml = """<score-partwise version="4.0"><part-list><score-part id="P1"><part-name/></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>2</divisions></attributes>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice></note>
+<note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+</measure></part></score-partwise>"""
+        root = ET.fromstring(xml)
+        res = dt.add_tablature(root, tuning="quart", optimize=True)
+        tabs = _tabs(root)
+        self.assertEqual(tabs[2], ("D4", "2", "0"))  # open drone string
+        self.assertEqual(tabs[3], ("A4", "2", "7"))  # stays in 7th position after open string
+        self.assertEqual(res.total_movement, 0)
+
+    def test_viterbi_replaces_impossible_stretch_with_open_string_octave(self):
+        """G5+G4 in quart: avoids impossible 7-fret stretch (1:12, 2:5) by using open string 1 (1:0, 2:17)."""
+        xml = """<score-partwise version="4.0"><part-list><score-part id="P1"><part-name/></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>2</divisions></attributes>
+<note><pitch><step>G</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice></note>
+<note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice></note>
+</measure></part></score-partwise>"""
+        root = ET.fromstring(xml)
+        res = dt.add_tablature(root, tuning="quart", optimize=True)
+        tabs = _tabs(root)
+        self.assertEqual(tabs[0], ("G5", "2", "17"))
+        self.assertEqual(tabs[1], ("G4", "1", "0"))
+        self.assertEqual(res.max_stretch, 0)
+
+    def test_viterbi_auto_detects_quint_for_open_a4_drone_kui(self):
+        """Aman Bol (open A4 drone + D4 melody) selects quint (D4-A4) automatically with 0 stretch."""
+        src = next(p for p in GOLD if "aman_bol_sheshem_aman_bol_kuy_sys_01" in p)
+        res = dt.add_tablature(ET.parse(src).getroot(), tuning="auto", optimize=True)
+        self.assertEqual(res.tuning, "quint")
+        self.assertEqual(res.max_stretch, 0)
+        self.assertEqual(res.unplayable, [])
+
+    def test_viterbi_improves_ergonomics_on_all_gold_staves(self):
+        greedy_cost = opt_cost = 0.0
+        greedy_stretch = opt_stretch = 0
+        greedy_jump = opt_jump = 0
+        for p in GOLD:
+            g_res = dt.add_tablature(ET.parse(p).getroot(), tuning="auto", optimize=False)
+            o_res = dt.add_tablature(ET.parse(p).getroot(), tuning="auto", optimize=True)
+            greedy_cost += g_res.total_cost
+            opt_cost += o_res.total_cost
+            greedy_stretch = max(greedy_stretch, g_res.max_stretch)
+            opt_stretch = max(opt_stretch, o_res.max_stretch)
+            greedy_jump = max(greedy_jump, g_res.max_jump)
+            opt_jump = max(opt_jump, o_res.max_jump)
+            self.assertEqual(len(o_res.unplayable), 0)
+            self.assertLessEqual(o_res.total_cost, g_res.total_cost + 1e-6)
+        self.assertLess(opt_cost, greedy_cost)
+        self.assertLess(opt_stretch, greedy_stretch)
+        self.assertLessEqual(opt_jump, greedy_jump)
+
 
 if __name__ == "__main__":
     unittest.main()

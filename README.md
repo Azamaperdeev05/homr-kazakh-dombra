@@ -8,24 +8,24 @@
 
 **[See and hear it on the website](https://azamaperdeev05.github.io/mula/)** (in Kazakh)
 
-![Version: v0.1.0](https://img.shields.io/badge/version-v0.1.0-191919?style=flat-square)
+![Version: v0.2.0](https://img.shields.io/badge/version-v0.2.0-191919?style=flat-square)
 ![16 unseen books: 89.8% valid-meter bars](https://img.shields.io/badge/16%20unseen%20books-89.8%25%20valid%20bars-257de0?style=flat-square)
 ![Locked real books Pitch F1: 99.0%](https://img.shields.io/badge/real%20books%20pitch%20F1-99.0%25-257de0?style=flat-square)
-![24-style median error: 5.30%](https://img.shields.io/badge/24--style%20median%20error-5.30%25-257de0?style=flat-square)
-[![Release v0.1.0](https://img.shields.io/badge/weights-download%20v0.1.0-15803d?style=flat-square)](../../releases/tag/v0.1.0)
+![Bowing alignment F1: 100.0%](https://img.shields.io/badge/bowing%20alignment%20F1-100.0%25-257de0?style=flat-square)
+[![Weights v0.1.0](https://img.shields.io/badge/weights-download%20v0.1.0-15803d?style=flat-square)](../../releases/tag/v0.1.0)
 [![Weights: CC BY-SA 4.0](https://img.shields.io/badge/weights-CC%20BY--SA%204.0-666666?style=flat-square)](LICENSE_WEIGHTS.md)
 
 <img src="docs/assets/mula_demo.gif" alt="Three lines of scanned dombra music and the same lines as mula read them, appearing from left to right" width="100%" />
 
 </div>
 
-`mula` (`v0.1.0`) is built for real Kazakh dombra sheet music: vintage Soviet print, faded or broken staff lines, dense double-beams, double stops, two voices on one staff, meters that change every bar, rapid slashed grace-note chains, tuplets, handwritten notebooks, and mobile phone photos. Its goal is to digitize an archive of 3,259 kuis across 95 books into clean MusicXML, MIDI, and dombra tablature.
+`mula` (`v0.2.0`) is built for real Kazakh dombra sheet music: vintage Soviet print, faded or broken staff lines, dense double-beams, double stops, two voices on one staff, meters that change every bar, rapid slashed grace-note chains, tuplets, handwritten notebooks, and mobile phone photos. Its goal is to digitize an archive of 3,259 kuis across 95 books into clean MusicXML, MIDI, `П` / `V` bowing marks, and ergonomic dombra tablature.
 
-## How well `mula v0.1.0` reads
+## How well `mula v0.2.0` reads
 
 ### 1. On 16 completely unseen real Kazakh books (727 bars)
 
-Full pipeline (`mula v0.1.0` + bar-level multi-view `--staff-tta` + second reader):
+Full pipeline (`mula v0.1.0` weights + bar-level multi-view `--staff-tta` + second reader):
 
 | Version | Valid-meter bars (of 727) | Broken bars | Change vs `v0.0.1` base |
 |---|---:|---:|---:|
@@ -59,6 +59,16 @@ Lower error (symbol NED %) is better. Full JSON: [`benchmarks/results/unseen_24s
 | Heavy / broken Soviet scans | 24.96% | **17.04%** |
 | Handwritten sheets | 14.90% | **8.61%** |
 | Mobile phone photos | 13.22% | **11.09%** |
+
+### 4. Kazakh dombra bowing (`П` / `V`) & ergonomic tablature (`v0.2.0`)
+
+- **Exact notehead-aligned `П` / `V` bowing (`omr_pipeline/dombra_bowing.py`):** Tilt-aware 5-line comb staff finder, topological `П` / `V` classifier (with fermata, beam-stem, and Cyrillic text-word rejection), and barline-locked visual notehead DP alignment.
+  - Across 5 real Kazakh book staves (`33` printed bowing marks): exact note-level F1 jumped from **37.9%** (`11/33`, P 44.0%, R 33.3%) to **100.0%** (`33/33`, P 100.0%, R 100.0%), with **0 / 26** false positives on clean negative staves.
+  - On extra unseen real books: modern engraved (`23/23` and `27/27`), faded broken-line Soviet scan (`2/22 -> 19/22`).
+- **Minimum-hand-movement Viterbi tablature (`omr_pipeline/dombra_tab.py`):** Global dynamic programming over all onsets minimizes left-hand position shifts, eliminates physically unplayable stretches via open-string voicings, preserves hand position across open strings, and automatically detects `quint` (`теріс бұрау`, D4–A4) vs `quart` (`кварта`, D4–G4).
+  - On *Qosalqa* (486 onsets): large hand jumps (`> 3` frets) cut by **-56.3%** (`16 -> 7`), max finger stretch cut from **7 -> 3 frets**, total hand movement **-7.0%**.
+  - On *Zhaylau* (230 onsets, `--tab auto`): total hand movement **-20.6%** (`326 -> 259`), large jumps **-61.5%** (`13 -> 5`).
+  - Across 31 locked gold staves (`--tab auto`): max finger stretch **5 -> 3 frets**, max jump **12 -> 10 frets**, ergonomic cost **-11.8%**, **0** unplayable notes.
 
 <p align="center">
   <img src="docs/assets/mula_other_readers.png" alt="Comparison of OMR readers on PRAIG/SMB" width="100%" />

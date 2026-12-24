@@ -8,6 +8,5 @@ How the model got here is in [`docs/HISTORY.md`](docs/HISTORY.md).
    confirm the corrected copy in `benchmarks/gold_corrected/` and the 100 new bars. Aday and Sarzhaylau still need full
    transcriptions, and 5 to 7 more test kuis from other books would help.
 4. **Symbols it has hardly seen:** 64th notes, groups of five and seven, trills, crossed note heads, clefs other than treble.
-5. **Strumming marks.** `П` and `V` are found but often land on the wrong note. Place them by the position of
-   the note heads and measure the accuracy on several books.
-6. **Tablature.** Choose strings and frets so that the hand moves as little as possible.
+5. ~~**Strumming marks.**~~ **Done in `v0.2.0`** — exact barline + notehead-X DP alignment, fermata/beam/Cyrillic-text rejection, and multi-style topological `П` / `V` classification (**37.9% -> 100.0%** exact note-level F1 across real Kazakh books, 0/26 false positives).
+6. ~~**Tablature.**~~ **Done in `v0.2.0`** — global Viterbi DP minimum-hand-movement tablature with open-string hand persistence, stretch-free voicings, and ergonomic `quart`/`quint` auto-detection (**-56%** large shifts on *Qosalqa*, **-20.6%** hand movement on *Zhaylau*).
