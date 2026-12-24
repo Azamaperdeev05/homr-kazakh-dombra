@@ -1,6 +1,7 @@
 {
   "name": "mula",
-  "version": "v0.0.1",
+  "version": "v0.0.2",
+  "weights_release": "v0.0.1",
   "date": "2026-12-23",
   "made_from": "Fine-tuned on 24 vintage Kazakh book/scan/handwriting/phone styles + Note Atlas v2 (3,000 exact-label staves) + real Kazakh dombra book staves (including human-verified check_v18 train set), 4 epochs on Colab T4.",
   "license": "CC BY-SA 4.0, see LICENSE_WEIGHTS.md"

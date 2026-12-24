@@ -576,7 +576,7 @@ def main() -> None:
     if full or args.dombra_mode:
         extra_custom_flags.append("--dombra-mode")
     if uses_fixes(args):
-        extra_custom_flags += ["--meter-tuplets", "--staff-repair", "--heal-lines"]
+        extra_custom_flags += ["--meter-tuplets", "--staff-repair", "--heal-lines", "--staff-tta"]
     second = second_weights(args)
     if second:
         extra_custom_flags += ["--second-weights", second]

@@ -189,6 +189,24 @@ class TestStaffFinder(unittest.TestCase):
             self.assertEqual(bool((before != g).any()), i == 2)
         self.assertGreater(float((g[650:652, 160:1740].min(0) < 128).mean()), 0.99)
 
+    def test_staff_tta_views_and_pitch_overlap(self):
+        import importlib.util
+
+        self.assertAlmostEqual(hf._pitch_overlap({"D4": 2, "A4": 2}, {"D4": 2, "A4": 2}), 1.0)
+        self.assertAlmostEqual(hf._pitch_overlap({"D4": 2, "A4": 2}, {"G5": 4}), 0.0)
+        self.assertGreaterEqual(hf._pitch_overlap({"D4": 2, "A4": 2}, {"D4": 2, "A4": 1, "B4": 1}), 0.7)
+
+        if not (importlib.util.find_spec("cv2") and importlib.util.find_spec("numpy")):
+            self.skipTest("needs cv2 and numpy")
+        import numpy as np
+
+        img = np.full((120, 600, 3), 255, dtype=np.uint8)
+        img[40:80, 100:500] = 40
+        for mode in ("faded_heal", "crisp_debold"):
+            out = hf.make_staff_tta_view(img, mode)
+            self.assertEqual(out.shape, img.shape)
+            self.assertEqual(out.dtype, img.dtype)
+
 
 if __name__ == "__main__":
     unittest.main()

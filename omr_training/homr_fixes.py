@@ -297,7 +297,15 @@ def _with_music_of(bar: dict, other: dict) -> list[list]:
             + [c for c in bar["chords"] if kind(c) == "end"])
 
 
-def merge_voice(main: list, second: list, voc) -> tuple[list, int]:
+def _pitch_overlap(a: dict[str, int], b: dict[str, int]) -> float:
+    """Dice similarity over pitch multisets so bar takeover only repairs rhythm on the same melody."""
+    total = sum(a.values()) + sum(b.values())
+    if total == 0:
+        return 0.0
+    return 2.0 * sum(min(n, b.get(k, 0)) for k, n in a.items()) / total
+
+
+def merge_voice(main: list, second: list, voc, min_pitch_overlap: float = 0.0) -> tuple[list, int]:
     """Take over bars of the second reading where only that one fills the meter. Returns symbols and number of bars."""
     a, b = _staves(main), _staves(second)
     if len(a) != len(b):
@@ -311,7 +319,8 @@ def merge_voice(main: list, second: list, voc) -> tuple[list, int]:
         for i, bar in enumerate(bars):
             other = others[pair[i]] if i in pair else None
             if (other and bar["music"] and not bar["fits"] and other["fits"] and other["pitches"]
-                    and (bar["key"], bar["meter"]) == (other["key"], other["meter"])):
+                    and (bar["key"], bar["meter"]) == (other["key"], other["meter"])
+                    and _pitch_overlap(bar["pitches"], other["pitches"]) >= min_pitch_overlap):
                 chords += _with_music_of(bar, other)
                 replaced += 1
             else:
@@ -320,10 +329,55 @@ def merge_voice(main: list, second: list, voc) -> tuple[list, int]:
     return out, replaced
 
 
-def install_second_reader(weights: dict[str, str] | None, logs: list[list]) -> None:
+def make_staff_tta_view(staff_image, mode: str):
     """
-    `weights` are paths of the other model (keys of homr's FilePaths), None for the original homr weights, which homr
-    then downloads itself if they are missing. Entries that the second reading adds to `logs` are dropped again.
+    Create a targeted visual view of an already-dewarped staff crop for zero-exposure-bias
+    Bar-Level Test-Time Augmentation:
+      - 'faded_heal': gentle CLAHE contrast boost + subtle vertical stroke darkening (faded scans)
+      - 'crisp_debold': slight ink thinning + 0.96x vertical scale shift (dense Soviet beams / patch shift)
+    """
+    import cv2
+    import numpy as np
+
+    is_color = staff_image.ndim == 3
+    gray = cv2.cvtColor(staff_image, cv2.COLOR_BGR2GRAY) if is_color else staff_image.copy()
+    h, w = gray.shape[:2]
+
+    if mode == "faded_heal":
+        clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 4))
+        out = clahe.apply(gray)
+        # Mild vertical darkening connects broken/dotted noteheads & stems without merging beams
+        out = cv2.erode(out, np.ones((2, 1), np.uint8), iterations=1)
+        out = cv2.addWeighted(gray, 0.35, out, 0.65, 0)
+    elif mode == "crisp_debold":
+        # Light ink thinning separates fused heavy Soviet double-beams + shifts Swin patch grid cleanly
+        thinned = cv2.dilate(gray, np.ones((2, 2), np.uint8), iterations=1)
+        blended = cv2.addWeighted(gray, 0.45, thinned, 0.55, 0)
+        nh = max(16, int(round(h * 0.95)))
+        scaled = cv2.resize(blended, (w, nh), interpolation=cv2.INTER_AREA)
+        out = np.full((h, w), 255, dtype=np.uint8)
+        top = (h - nh) // 2
+        out[top : top + nh, :] = scaled
+    else:
+        raise ValueError(f"Unknown Staff-TTA mode: {mode}")
+
+    return cv2.cvtColor(out, cv2.COLOR_GRAY2BGR) if is_color else out
+
+
+def install_second_reader(
+    weights: dict[str, str] | None,
+    logs: list[list],
+    staff_tta: bool = False,
+    tta_modes: tuple[str, ...] = ("faded_heal", "crisp_debold"),
+) -> None:
+    """
+    Bar-level doubtful-staff repair:
+      1. Optional Bar-Level Multi-View Staff TTA (`staff_tta=True`): re-reads ONLY staves with a
+         broken-meter bar using `mula` itself under targeted visual views (`faded_heal`, `crisp_debold`),
+         taking over broken bars whose alternate reading fills the exact meter (>= 0.50 pitch overlap).
+      2. Optional Second Reader (`weights` or `"stock"`): re-reads any remaining doubtful staves with
+         the upstream model, taking over remaining broken bars that fill the exact meter.
+    All passes share one clean hook on `homr_main.parse_staffs` (no nested monkey-patch conflicts).
     """
     import homr.main as homr_main
     import homr.staff_parsing as sp
@@ -332,7 +386,7 @@ def install_second_reader(weights: dict[str, str] | None, logs: list[list]) -> N
     from homr.transformer.configs import Config
     from homr.transformer.staff2score import Staff2Score
 
-    parse, read = homr_main.parse_staffs, sp.parse_staff_image
+    parse, read, tromr_fn = homr_main.parse_staffs, sp.parse_staff_image, sp.parse_staff_tromr
     reader: list[Staff2Score] = []
 
     def other_model(config: Config) -> Staff2Score:
@@ -342,7 +396,7 @@ def install_second_reader(weights: dict[str, str] | None, logs: list[list]) -> N
             for name, path in (weights or other.filepaths.original).items():
                 setattr(other.filepaths, name, path)
             if weights and "_fp16" not in other.filepaths.encoder_path_fp16 + other.filepaths.decoder_path_fp16:
-                other.use_gpu_inference = other.use_coreml_encoder = False  # homr runs only its fp16 files on a GPU
+                other.use_gpu_inference = other.use_coreml_encoder = False
             if weights is None:
                 kept, homr_main.default_config = homr_main.default_config, other
                 try:
@@ -351,6 +405,17 @@ def install_second_reader(weights: dict[str, str] | None, logs: list[list]) -> N
                     homr_main.default_config = kept
             reader.append(Staff2Score(other))
         return reader[0]
+
+    def _doubtful_indices(voices: list, first: dict[int, list]) -> set[int]:
+        doubtful = []
+        for voice in voices:
+            state = {"key": None, "meter": None}
+            for staff in _staves(voice):
+                doubtful.append(any(b["music"] and b["meter"] and not b["fits"] for b in _bars(staff, state, voc)))
+        if not any(doubtful):
+            return set()
+        read_before = [i for i in sorted(first) if first[i]]
+        return {i for i, d in zip(read_before, doubtful) if d} if len(read_before) == len(doubtful) else set(first)
 
     def parsing(debug, staffs, image, *args, **kwargs):
         config = kwargs.get("config") or args[0]
@@ -366,33 +431,60 @@ def install_second_reader(weights: dict[str, str] | None, logs: list[list]) -> N
             voices = parse(debug, staffs, image, *args, **kwargs)
         finally:
             sp.parse_staff_image = read
-        doubtful = []
-        for voice in voices:
-            state = {"key": None, "meter": None}
-            for staff in _staves(voice):
-                doubtful.append(any(b["music"] and b["meter"] and not b["fits"] for b in _bars(staff, state, voc)))
-        if not any(doubtful):
-            return voices
-        read_before = [i for i in sorted(first) if first[i]]
-        again = {i for i, d in zip(read_before, doubtful) if d} if len(read_before) == len(doubtful) else set(first)
-        lengths = [len(log) for log in logs]
 
-        def second_time(debug_, index, *a, **k):
-            return read(debug_, index, *a, **k) if index in again else copy.deepcopy(first[index])
+        # Stage A: Bar-Level Multi-View Staff TTA with the primary model itself
+        if staff_tta:
+            tta_rereads, tta_replaced = 0, 0
+            for mode in tta_modes:
+                again = _doubtful_indices(voices, first)
+                if not again:
+                    break
+                tta_rereads += len(again)
+                lengths = [len(log) for log in logs]
 
-        kept = tromr.inference
-        sp.parse_staff_image, tromr.inference = second_time, other_model(config)
-        try:
-            others = parse(debug, staffs, image, *args, **kwargs)
-        finally:
-            sp.parse_staff_image, tromr.inference = read, kept
-            for log, n in zip(logs, lengths):
-                del log[n:]
-        if len(others) != len(voices):
-            return voices
-        merged = [merge_voice(x, y, voc) for x, y in zip(voices, others)]
-        print(f"[homr-custom] second reader: {len(again)} of {len(first)} staves read again, {sum(n for _, n in merged)} bars taken over", flush=True)
-        return [v for v, _ in merged]
+                def tta_tromr(staff_image, staff, config, _mode=mode):
+                    return tromr_fn(staff_image=make_staff_tta_view(staff_image, _mode), staff=staff, config=config)
+
+                def tta_read(debug_, index, *a, **k):
+                    return read(debug_, index, *a, **k) if index in again else copy.deepcopy(first[index])
+
+                sp.parse_staff_image, sp.parse_staff_tromr = tta_read, tta_tromr
+                try:
+                    others = parse(debug, staffs, image, *args, **kwargs)
+                finally:
+                    sp.parse_staff_image, sp.parse_staff_tromr = read, tromr_fn
+                    for log, n in zip(logs, lengths):
+                        del log[n:]
+                if len(others) == len(voices):
+                    merged = [merge_voice(x, y, voc, min_pitch_overlap=0.50) for x, y in zip(voices, others)]
+                    voices = [v for v, _ in merged]
+                    tta_replaced += sum(n for _, n in merged)
+            if tta_rereads:
+                print(f"[homr-custom] staff-tta ({','.join(tta_modes)}): {tta_rereads} doubtful staff views read, {tta_replaced} bars repaired", flush=True)
+
+        # Stage B: Second reader model on any remaining broken bars (when enabled)
+        if weights != "__DISABLED__":
+            again = _doubtful_indices(voices, first)
+            if again:
+                lengths = [len(log) for log in logs]
+
+                def second_time(debug_, index, *a, **k):
+                    return read(debug_, index, *a, **k) if index in again else copy.deepcopy(first[index])
+
+                kept = tromr.inference
+                sp.parse_staff_image, tromr.inference = second_time, other_model(config)
+                try:
+                    others = parse(debug, staffs, image, *args, **kwargs)
+                finally:
+                    sp.parse_staff_image, tromr.inference = read, kept
+                    for log, n in zip(logs, lengths):
+                        del log[n:]
+                if len(others) == len(voices):
+                    merged = [merge_voice(x, y, voc, min_pitch_overlap=0.50) for x, y in zip(voices, others)]
+                    print(f"[homr-custom] second reader: {len(again)} of {len(first)} staves read again, {sum(n for _, n in merged)} bars taken over", flush=True)
+                    voices = [v for v, _ in merged]
+
+        return voices
 
     homr_main.parse_staffs = parsing
 
