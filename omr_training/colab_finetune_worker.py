@@ -435,7 +435,10 @@ class KazakhPdfTwinDataLoader:
         except ValueError:
             return None
 
-        is_real_scan = ("/noisy_student/" in sample_filepath) or ("/real_gold/" in sample_filepath) or ("/spliced/" in sample_filepath) or ("/r4/" in sample_filepath)
+        is_real_scan = any(
+            seg in sample_filepath
+            for seg in ("/noisy_student/", "/real_gold/", "/spliced/", "/r4/", "/r5/", "/real_check_v18/")
+        )
         if self.clean_real_aug and is_real_scan:
             if not self.is_validation:
                 seed_r = random.randint(0, 2**31 - 1)
@@ -975,6 +978,8 @@ def main() -> None:
         hard_mix = bool(pack_meta.get("hardMix"))
         bends = bool(pack_meta.get("bends"))
         use_book_styles = bool(pack_meta.get("bookStyles"))
+        if hard_style_weights is None and isinstance(pack_meta.get("styleWeights"), dict):
+            hard_style_weights = pack_meta["styleWeights"]
     if use_book_styles:
         print(f"[styles] 24-style Kazakh Real-Book/Handwriting/Phone Engine ENABLED (styles={pack_meta.get('bookStyleCount', 24)}, targeted={bool(hard_style_weights)})", flush=True)
     train_ds = KazakhPdfTwinDataLoader(

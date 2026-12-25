@@ -72,6 +72,10 @@ def main() -> None:
         "--finalize-existing", action="store_true",
         help="Recover a run whose training finished on the VM: keep the pack and checkpoints there, run soup/WiSE-FT/export only",
     )
+    parser.add_argument("--grpo-steps", type=int, default=0, help="Run Stage-2 Musical-Reward GRPO RL for N steps after SFT (0 disables)")
+    parser.add_argument("--grpo-pdfs-zip", default="", help="Zip of leak-free hard real Kazakh PDFs for Stage-2 GRPO")
+    parser.add_argument("--grpo-lr", type=float, default=2.5e-6, help="GRPO learning rate")
+    parser.add_argument("--grpo-beta-kl", type=float, default=0.04, help="GRPO Schulman KL weight")
     args = parser.parse_args()
 
     pack_dir = os.path.join(TRAIN_DIR, f"build_pack_{args.version}")
@@ -234,9 +238,21 @@ def main() -> None:
             + ("    '--finalize-from-checkpoints',\n" if args.finalize_existing else "")
             + ("    '--train-only',\n" if args.train_only else "")
             + "]\n"
+            + "grpo_cmd = [\n"
+            "    py_bin, '-u', '/content/grpo_tromr.py',\n"
+            "    '--homr-root', '/content/homr',\n"
+            "    '--pack-dir', '/content/dombra_pack',\n"
+            "    '--init-pth', '/content/homr_dombra_out/homr_dombra_finetuned.pth',\n"
+            "    '--out-dir', '/content/homr_dombra_grpo_out',\n"
+            f"    '--steps', '{args.grpo_steps}',\n"
+            f"    '--lr', '{args.grpo_lr}',\n"
+            f"    '--beta-kl', '{args.grpo_beta_kl}',\n"
+            + ("    '--grpo-pdfs-zip', '/content/grpo_hard_pdfs.zip',\n" if args.grpo_pdfs_zip else "")
+            + "]\n"
             "import shlex\n"
             "mine_shell = ' '.join(shlex.quote(c) for c in mine_cmd)\n"
             "shell_cmd = ' '.join(shlex.quote(c) for c in cmd)\n"
+            "grpo_shell = ' '.join(shlex.quote(c) for c in grpo_cmd)\n"
             "runner = '/content/run_detached_train.sh'\n"
             "with open(runner, 'w') as rf:\n"
             "    rf.write('#!/usr/bin/env bash\\n')\n"
@@ -248,8 +264,14 @@ def main() -> None:
                 if args.mine_hard and not args.finalize_existing else
                 "    rf.write(f'{shell_cmd} > /content/train.log 2>&1\\n')\n"
             )
-            + "    rf.write('echo $? > /content/TRAIN_EXIT_CODE.txt\\n')\n"
-            "os.chmod(runner, 0o755)\n"
+            + (
+                "    rf.write('RC=$?\\n')\n"
+                "    rf.write(f'if [ \"$RC\" -eq 0 ]; then {grpo_shell} >> /content/train.log 2>&1; RC=$?; fi\\n')\n"
+                "    rf.write('echo $RC > /content/TRAIN_EXIT_CODE.txt\\n')\n"
+                if args.grpo_steps > 0 else
+                "    rf.write('echo $? > /content/TRAIN_EXIT_CODE.txt\\n')\n"
+            )
+            + "os.chmod(runner, 0o755)\n"
             "subprocess.Popen(['nohup', runner], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)\n"
             "print('DETACHED_TRAIN_LAUNCHED', flush=True)\n"
         )
@@ -265,6 +287,15 @@ def main() -> None:
         subprocess.run(["colab", "upload", "-s", args.session, worker_local, "/content/colab_finetune_worker.py"], check=True)
         for helper in ("dataset_split.py", "wise_ft.py", "train_helpers.py", "book_styles.py", "mine_hard_synthetic_colab.py"):
             subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, helper), f"/content/{helper}"], check=True)
+        if args.grpo_steps > 0:
+            for g_helper in ("grpo_tromr.py", "run_homr_custom.py", "homr_fixes.py"):
+                subprocess.run(["colab", "upload", "-s", args.session, os.path.join(TRAIN_DIR, g_helper), f"/content/{g_helper}"], check=True)
+            subprocess.run(
+                ["colab", "upload", "-s", args.session, os.path.join(REPO_ROOT, "omr_pipeline", "dombra_bowing.py"), "/content/dombra_bowing.py"],
+                check=True,
+            )
+            if args.grpo_pdfs_zip and os.path.isfile(args.grpo_pdfs_zip):
+                colab_upload_robust(args.session, os.path.abspath(args.grpo_pdfs_zip), "/content/grpo_hard_pdfs.zip")
         # Run the whole launcher (venv install + training launch) detached: a multi-minute `colab exec`
         # loses its connection on free-tier sessions. Setup failures write a non-zero exit code.
         subprocess.run(["colab", "upload", "-s", args.session, launcher_local, "/content/train_job.py"], check=True)
@@ -366,6 +397,23 @@ def main() -> None:
         if os.path.isfile(metrics_file):
             print("\n=== FINE-TUNING METRICS ===")
             print(open(metrics_file, "r", encoding="utf-8").read())
+
+        if args.grpo_steps > 0:
+            grpo_model_dir = os.path.join(MODELS_DIR, f"homr_dombra_{args.version}_grpo")
+            os.makedirs(grpo_model_dir, exist_ok=True)
+            grpo_bundle_local = os.path.join(grpo_model_dir, f"homr_dombra_{args.version}_grpo_bundle.zip")
+            print(f"\n=== [4b/4] Downloading Stage-2 GRPO ONNX bundle -> {grpo_model_dir} ===", flush=True)
+            dl_g = subprocess.run(
+                ["colab", "download", "-s", args.session, "/content/homr_dombra_grpo_bundle.zip", grpo_bundle_local],
+                check=False,
+            )
+            if dl_g.returncode == 0 and os.path.isfile(grpo_bundle_local):
+                with zipfile.ZipFile(grpo_bundle_local) as gzf:
+                    gzf.extractall(grpo_model_dir)
+                gm_file = os.path.join(grpo_model_dir, "metrics.json")
+                if os.path.isfile(gm_file):
+                    print("\n=== STAGE-2 GRPO METRICS ===")
+                    print(open(gm_file, "r", encoding="utf-8").read())
     finally:
         for p_tmp in (
             launcher_local,

@@ -1,0 +1,42 @@
+{
+  "v030_sft_base": {
+    "fitBars": 637,
+    "totalBars": 732,
+    "brokenBars": 95,
+    "pct": 87.02,
+    "notes": 6302,
+    "sec": 518.1
+  },
+  "v030_grpo_base": {
+    "fitBars": 639,
+    "totalBars": 732,
+    "brokenBars": 93,
+    "pct": 87.3,
+    "notes": 6303,
+    "sec": 634.0
+  },
+  "v030_grpo_b50_base": {
+    "fitBars": 633,
+    "totalBars": 730,
+    "brokenBars": 97,
+    "pct": 86.71,
+    "notes": 6308,
+    "sec": 260.0
+  },
+  "v030_grpo_full": {
+    "fitBars": 668,
+    "totalBars": 732,
+    "brokenBars": 64,
+    "pct": 91.26,
+    "notes": 6290,
+    "sec": 391.1
+  },
+  "v030_grpo_b50_full": {
+    "fitBars": 658,
+    "totalBars": 730,
+    "brokenBars": 72,
+    "pct": 90.14,
+    "notes": 6287,
+    "sec": 381.5
+  }
+}

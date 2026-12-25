@@ -1,7 +1,7 @@
 {
   "name": "mula",
-  "version": "v0.1.0",
+  "version": "v0.3.0",
   "date": "2026-12-24",
-  "made_from": "50/50 weight soup of v0.0.1 (4 epochs on 24-style Note Atlas v2 + check_v18 real_gold) and Round-5 95-book dual-teacher self-trained model (+1,246 new leak-free real Kazakh book staves, 6,601 total staves), paired with bar-level multi-view Staff-TTA.",
+  "made_from": "Two-stage Colab T4 training: Stage-1 SFT on 7,801 leak-checked staves (v0.1.0 95-book real pack + 1,200 Note Atlas v3 rare-rhythm/dense-kui/clefs staves with Soviet-scan & phone-photo targeted 24-style weights, 99.70% realVal acc) followed by Stage-2 sequence-level Musical-Reward GRPO (240 steps, G=4 rollouts, 144 broken-meter real Kazakh staves + hard Soviet scans, Schulman KL=0.04 + SFT anchor).",
   "license": "CC BY-SA 4.0, see LICENSE_WEIGHTS.md"
 }
